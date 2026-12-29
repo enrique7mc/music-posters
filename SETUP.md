@@ -12,11 +12,11 @@ This guide walks you through setting up Music Posters (Playlistd) from scratch.
 
 Pick based on what you want to run:
 
-| Goal                       | Required                                               |
-| -------------------------- | ------------------------------------------------------ |
-| Working app (recommended)  | Node.js 20.9+, Apple Developer account, Gemini API key |
-| Spotify (currently broken) | Node.js 20.9+, Spotify account, Google Cloud account   |
-| Best image analysis        | add Google Cloud Vision (for `hybrid` mode)            |
+| Goal                       | Required                                            |
+| -------------------------- | --------------------------------------------------- |
+| Working app (recommended)  | Node.js 24, Apple Developer account, Gemini API key |
+| Spotify (currently broken) | Node.js 24, Spotify account, Google Cloud account   |
+| Best image analysis        | add Google Cloud Vision (for `hybrid` mode)         |
 
 Image analysis is chosen with `IMAGE_ANALYSIS_PROVIDER`:
 
