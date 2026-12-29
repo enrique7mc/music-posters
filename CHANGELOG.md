@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Private site.** Production now refuses every request that did not pass the
+  Cloudflare Access login, including direct connections to Vercel. Local
+  development does not change.
 - **Manual artist entry.** Users can now type a lineup one artist per line instead
   of uploading a poster, then review the artists, adjust the default five tracks
   per artist, and continue through the existing track and playlist flow.

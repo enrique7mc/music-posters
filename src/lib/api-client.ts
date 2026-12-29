@@ -40,7 +40,9 @@ function isSafeRoute(url: string | undefined): boolean {
   return SAFE_RETRY_ROUTES.some((route) => url.startsWith(route));
 }
 
-const apiClient = axios.create();
+// With this header, Cloudflare Access answers an expired login with a 401. Without
+// it, Access redirects to another origin and the browser reports a network error.
+const apiClient = axios.create({ headers: { 'X-Requested-With': 'XMLHttpRequest' } });
 
 // Retry interceptor
 apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {

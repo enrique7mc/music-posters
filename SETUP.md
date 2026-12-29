@@ -289,7 +289,14 @@ panel — see
    Vercel's file feature).
 4. Update `SPOTIFY_REDIRECT_URI` and `NEXTAUTH_URL` to the production URL, and add
    the production redirect URI in the Spotify Dashboard.
-5. Deploy. Production runs at `https://playlistd.xemc.dev`.
+5. Turn the Cloudflare proxy **on** for the `playlistd` DNS record before you deploy,
+   and keep it on. The app refuses requests that did not pass the Cloudflare Access
+   login (see `ARCHITECTURE.md`), so without the proxy every visitor gets a 403.
+6. Deploy. Production runs at `https://playlistd.xemc.dev`.
+7. Add or remove testers in the "Playlistd" application in Cloudflare Zero Trust.
+
+To run a production build on your computer, turn the login check off:
+`npm run build && VERCEL_ENV=development npm start`.
 
 ### Viewing production logs
 
