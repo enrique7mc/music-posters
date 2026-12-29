@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMocks } from 'node-mocks-http';
-import handler from '../analyze';
+import handler from '@/pages/api/analyze';
 
 const mocks = vi.hoisted(() => ({
   analyzeImage: vi.fn(),

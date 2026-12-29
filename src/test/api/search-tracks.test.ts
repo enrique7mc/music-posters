@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMocks } from 'node-mocks-http';
-import handler from '../search-tracks';
+import handler from '@/pages/api/search-tracks';
 import { searchAndGetTopTracks } from '@/lib/music-platform';
 
 vi.mock('@/lib/rate-limit', () => ({

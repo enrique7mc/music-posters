@@ -1,6 +1,6 @@
 # Music Posters — Agent Guide
 
-Festival posters → playlists via AI image analysis. Next.js 14 (pages router),
+Festival posters → playlists via AI image analysis. Next.js 16 (pages router),
 React 18, TypeScript, Tailwind. Stateless: OAuth tokens in httpOnly cookies, no DB.
 
 ## State
@@ -31,9 +31,12 @@ pre-commit hook formats staged files.
   `IMAGE_ANALYSIS_PROVIDER` = `vision` | `gemini` | `hybrid`); `dev-mode.ts` (mocks)
 - `src/components/`, `src/contexts/`, `src/hooks/` — frontend
 - `src/types/index.ts` — shared interfaces
+- `src/proxy.ts` — site login check on every request (Next.js "proxy", formerly
+  "middleware"). Do not move or rename it: the build still passes, but the site is open
 - Tests: `__tests__/` directories next to the code; page tests in
-  `src/test/pages/` (never under `src/pages/` — Next.js routes them); setup in
-  `src/test/` (Vitest + Testing Library + MSW)
+  `src/test/pages/` and API route tests in `src/test/api/` (never under
+  `src/pages/` — Next.js routes them, and the build fails); setup in `src/test/`
+  (Vitest + Testing Library + MSW)
 
 Flow: auth → upload → `/api/analyze` (extract + rank artists) → artist
 review → `/api/search-tracks` → track review → `/api/create-playlist`.

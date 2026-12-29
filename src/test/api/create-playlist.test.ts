@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createMocks } from 'node-mocks-http';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
-import handler from '../create-playlist';
+import handler from '@/pages/api/create-playlist';
 import { appleMusicPlatform } from '@/lib/music-platform/apple-music-platform';
 
 // No rate limiting in tests.

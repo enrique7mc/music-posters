@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- **Next.js 16.** Upgraded from Next.js 14, which no longer gets security fixes, to
+  16.5.3. The login check moved from `src/middleware.ts` to `src/proxy.ts`. Lint now
+  runs the ESLint CLI, and sharp moved to 0.35. Development needs Node.js 20.9 or later.
 - **Agent-friendly repo instructions.** `AGENTS.md` is now the canonical,
   cross-agent project guide (state, commands, layout, hard rules, working
   agreements); `CLAUDE.md` is a thin `@AGENTS.md` import for Claude Code. Stale

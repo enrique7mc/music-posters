@@ -202,7 +202,7 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ### Frontend
 
-- **Framework:** Next.js 14 (Pages Router) + React 18 + TypeScript
+- **Framework:** Next.js 16 (Pages Router) + React 18 + TypeScript
 - **Styling:** Tailwind CSS; **motion:** framer-motion
 - **HTTP:** axios (`src/lib/api-client.ts`)
 - **Apple Music:** MusicKit JS (client-side authorization)
@@ -320,7 +320,7 @@ src/
 
 - The production site is private. Cloudflare Access asks for an email code before
   a request reaches Vercel.
-- `src/middleware.ts` verifies the `Cf-Access-Jwt-Assertion` token (signature,
+- `src/proxy.ts` verifies the `Cf-Access-Jwt-Assertion` token (signature,
   issuer, audience, expiry) on **every** path and answers 403 without a valid one.
   This stops visitors who connect to Vercel directly.
 - `next dev` and Vercel previews skip the check. Vercel Authentication protects the
@@ -386,9 +386,9 @@ for very large posters.
 
 ## Testing
 
-Vitest unit + integration tests live under `src/**/__tests__/` and
-`src/pages/api/**/__tests__/` (MSW mocks external HTTP); screen-level page
-tests live in `src/test/pages/`, outside `src/pages/` so Next.js never treats
+Vitest unit + integration tests live under `src/**/__tests__/`
+(MSW mocks external HTTP); API route tests live in `src/test/api/` and
+screen-level page tests in `src/test/pages/`, outside `src/pages/` so Next.js never treats
 them as routable modules. Coverage includes the matching primitives, the
 personalization engine and its hardening, affinity → track-mode selection,
 the playlist-draft storage module, validation schemas, auth, the API routes,

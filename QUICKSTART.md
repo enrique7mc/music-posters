@@ -10,7 +10,7 @@ Get Music Posters running in 5 minutes (assuming you have credentials).
 
 ## Prerequisites Checklist
 
-- [ ] Node.js 18+ installed
+- [ ] Node.js 20.9+ installed
 - [ ] Spotify Developer account
 - [ ] Google Cloud account with billing enabled
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createMocks } from 'node-mocks-http';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
-import handler from '../personalize';
+import handler from '@/pages/api/personalize';
 
 // No rate limiting in tests.
 vi.mock('@/lib/rate-limit', () => ({

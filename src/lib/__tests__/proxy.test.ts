@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { middleware } from '@/middleware';
+import { proxy } from '@/proxy';
 import { verifyAccessToken } from '@/lib/cf-access';
 
 vi.mock('@/lib/cf-access', async (importOriginal) => ({
@@ -19,7 +19,7 @@ function request(path: string, token?: string) {
 
 const passed = (res: Response) => res.headers.get('x-middleware-next') === '1';
 
-describe('middleware', () => {
+describe('proxy', () => {
   beforeEach(() => {
     verify.mockReset();
     vi.stubEnv('NODE_ENV', 'production');
@@ -30,7 +30,7 @@ describe('middleware', () => {
   it.each(['/', '/upload', '/api/analyze', '/api/health'])(
     'refuses %s without a token',
     async (path) => {
-      const res = await middleware(request(path));
+      const res = await proxy(request(path));
       expect(res.status).toBe(403);
       expect(res.headers.get('cache-control')).toBe('no-store');
       expect(verify).not.toHaveBeenCalled();
@@ -39,18 +39,18 @@ describe('middleware', () => {
 
   it('refuses a token that fails verification', async () => {
     verify.mockRejectedValue(new Error('bad signature'));
-    expect((await middleware(request('/api/analyze', 'bad'))).status).toBe(403);
+    expect((await proxy(request('/api/analyze', 'bad'))).status).toBe(403);
   });
 
   it('passes a request with a valid token', async () => {
     verify.mockResolvedValue();
-    expect(passed(await middleware(request('/api/analyze', 'good')))).toBe(true);
+    expect(passed(await proxy(request('/api/analyze', 'good')))).toBe(true);
     expect(verify).toHaveBeenCalledWith('good');
   });
 
   it('does not require a token in local development', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('VERCEL_ENV', undefined);
-    expect(passed(await middleware(request('/')))).toBe(true);
+    expect(passed(await proxy(request('/')))).toBe(true);
   });
 });
