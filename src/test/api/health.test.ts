@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createMocks } from 'node-mocks-http';
 import type { RequestMethod } from 'node-mocks-http';
-import handler from '../health';
+import handler from '@/pages/api/health';
 
 describe('/api/health', () => {
   it('should return 200 with health status', () => {

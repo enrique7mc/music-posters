@@ -1,5 +1,5 @@
 import type { JWTVerifyGetKey } from 'jose';
-// Subpath imports: the main entry pulls in code that the Edge runtime rejects.
+// Subpath imports: src/proxy.ts runs on every request and needs only these parts.
 import { createRemoteJWKSet } from 'jose/jwks/remote';
 import { jwtVerify } from 'jose/jwt/verify';
 

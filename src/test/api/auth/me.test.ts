@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createMocks } from 'node-mocks-http';
-import handler from '../me';
+import handler from '@/pages/api/auth/me';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/mocks/server';
 

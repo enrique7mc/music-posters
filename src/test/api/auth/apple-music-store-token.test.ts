@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createMocks } from 'node-mocks-http';
-import handler from '../../auth/apple-music/store-token';
+import handler from '@/pages/api/auth/apple-music/store-token';
 
 // Mock rate limiting to not interfere with tests
 vi.mock('@/lib/rate-limit', () => ({
