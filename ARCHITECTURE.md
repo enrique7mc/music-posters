@@ -316,6 +316,18 @@ src/
 
 ## Security Considerations
 
+### Site login (Cloudflare Access)
+
+- The production site is private. Cloudflare Access asks for an email code before
+  a request reaches Vercel.
+- `src/middleware.ts` verifies the `Cf-Access-Jwt-Assertion` token (signature,
+  issuer, audience, expiry) on **every** path and answers 403 without a valid one.
+  This stops visitors who connect to Vercel directly.
+- `next dev` and Vercel previews skip the check. Vercel Authentication protects the
+  previews. An unknown environment fails closed.
+- The issuer and audience are constants in `src/lib/cf-access.ts`. If you create the
+  Access application again, update `ACCESS_AUDIENCE`, or every visitor gets a 403.
+
 ### Authentication
 
 - **httpOnly cookies** for all tokens (no `localStorage`); `secure` in production;

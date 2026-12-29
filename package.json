@@ -27,6 +27,7 @@
     "file-type": "^16.5.4",
     "formidable": "^3.5.4",
     "framer-motion": "^12.23.24",
+    "jose": "^6.3.1",
     "jsonwebtoken": "^9.0.3",
     "lru-cache": "^11.2.2",
     "next": "^14.2.0",
