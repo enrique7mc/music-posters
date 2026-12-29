@@ -1,4 +1,7 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import type { JWTVerifyGetKey } from 'jose';
+// Subpath imports: the main entry pulls in code that the Edge runtime rejects.
+import { createRemoteJWKSet } from 'jose/jwks/remote';
+import { jwtVerify } from 'jose/jwt/verify';
 
 /**
  * Cloudflare Access identifiers for the "Playlistd" application. These are not
