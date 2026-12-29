@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
-import axios from 'axios';
 import { motion } from 'framer-motion';
 import { Artist, AnalyzeResponse, Track } from '@/types';
 import { apiClient } from '@/lib/api-client';
@@ -216,7 +215,7 @@ export default function Upload() {
       const formData = new FormData();
       formData.append('image', file);
 
-      const response = await axios.post<AnalyzeResponse>('/api/analyze', formData, {
+      const response = await apiClient.post<AnalyzeResponse>('/api/analyze', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 

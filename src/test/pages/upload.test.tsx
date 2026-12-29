@@ -17,7 +17,7 @@ const { mockPush, mockReplace, mockRouter } = vi.hoisted(() => {
   const replace = vi.fn();
   return { mockPush: push, mockReplace: replace, mockRouter: { push, replace } };
 });
-const mockAxiosPost = vi.hoisted(() => vi.fn());
+const mockAnalyzePost = vi.hoisted(() => vi.fn());
 const mockApiPost = vi.hoisted(() => vi.fn());
 const mockAuth = vi.hoisted(() => ({
   user: {
@@ -39,12 +39,11 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockAuth,
 }));
 
-vi.mock('axios', () => ({
-  default: { post: mockAxiosPost },
-}));
-
 vi.mock('@/lib/api-client', () => ({
-  apiClient: { post: mockApiPost },
+  apiClient: {
+    post: (url: string, ...args: unknown[]) =>
+      (url === '/api/analyze' ? mockAnalyzePost : mockApiPost)(url, ...args),
+  },
 }));
 
 vi.mock('@/components/layout/PageLayout', () => ({
@@ -114,7 +113,7 @@ describe('upload manual artist entry', () => {
     sessionStorage.clear();
     mockPush.mockReset();
     mockReplace.mockReset();
-    mockAxiosPost.mockReset();
+    mockAnalyzePost.mockReset();
     mockApiPost.mockReset();
   });
 
@@ -137,7 +136,7 @@ describe('upload manual artist entry', () => {
     expect(draft!.source.originalArtists).toEqual([{ name: 'Alvvays' }, { name: 'The Beths' }]);
     expect(draft!.artistReview.trackCountMode).toBe('per-artist');
     expect(draft!.artistReview.perArtistCounts).toEqual({ Alvvays: 5, 'The Beths': 5 });
-    expect(mockAxiosPost).not.toHaveBeenCalled();
+    expect(mockAnalyzePost).not.toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith('/review-artists');
   });
 
@@ -245,7 +244,7 @@ describe('upload manual artist entry', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Storage blocked', 'SecurityError');
     });
-    mockAxiosPost.mockResolvedValue({
+    mockAnalyzePost.mockResolvedValue({
       data: { artists: [], rawText: '', provider: 'vision', eventName: 'Test Fest' },
     });
     render(<Upload />);
@@ -254,7 +253,7 @@ describe('upload manual artist entry', () => {
     fireEvent.click(screen.getByRole('button', { name: /select test poster/i }));
 
     await waitFor(() => {
-      expect(mockAxiosPost).toHaveBeenCalledWith(
+      expect(mockAnalyzePost).toHaveBeenCalledWith(
         '/api/analyze',
         expect.any(FormData),
         expect.objectContaining({ headers: { 'Content-Type': 'multipart/form-data' } })
@@ -272,7 +271,7 @@ describe('upload manual artist entry', () => {
     sessionStorage.setItem('tracks', '[]');
     sessionStorage.setItem('inputSource', 'text');
     sessionStorage.setItem('returnAfterAuth', 'keep-auth-state');
-    mockAxiosPost.mockResolvedValue({
+    mockAnalyzePost.mockResolvedValue({
       data: {
         artists: [{ name: 'Alvvays', tier: 'headliner' }],
         rawText: 'Alvvays',
@@ -318,7 +317,7 @@ describe('upload manual artist entry', () => {
     );
     expect(screen.getByText('Alvvays')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /quick create playlist/i })).toBeInTheDocument();
-    expect(mockAxiosPost).not.toHaveBeenCalled();
+    expect(mockAnalyzePost).not.toHaveBeenCalled();
   });
 
   it('shows a neutral placeholder when the restored draft has no thumbnail', async () => {
@@ -355,7 +354,7 @@ describe('upload manual artist entry', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Storage blocked', 'SecurityError');
     });
-    mockAxiosPost.mockResolvedValue({
+    mockAnalyzePost.mockResolvedValue({
       data: { artists: [{ name: 'Alvvays' }], rawText: '', provider: 'vision' },
     });
     render(<Upload />);
@@ -386,7 +385,7 @@ describe('upload manual artist entry', () => {
       }
       return originalSetItem.call(this, key, value);
     });
-    mockAxiosPost.mockResolvedValue({
+    mockAnalyzePost.mockResolvedValue({
       data: { artists: [{ name: 'Alvvays' }], rawText: '', provider: 'vision' },
     });
     mockApiPost.mockResolvedValue({ data: { tracks: SEARCH_TRACKS } });
