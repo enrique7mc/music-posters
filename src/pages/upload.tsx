@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { motion } from 'framer-motion';
-import { Artist, AnalyzeResponse, Track } from '@/types';
+import { AnalysisProvider, Artist, AnalyzeResponse, Track } from '@/types';
 import { apiClient } from '@/lib/api-client';
 import { AppError, parseApiError } from '@/lib/error-utils';
 import { MAX_ARTISTS_PER_SEARCH } from '@/lib/constants';
@@ -66,9 +66,7 @@ export default function Upload() {
   const [analyzing, setAnalyzing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [artists, setArtists] = useState<Artist[]>([]);
-  const [analysisProvider, setAnalysisProvider] = useState<'vision' | 'gemini' | 'hybrid'>(
-    'vision'
-  );
+  const [analysisProvider, setAnalysisProvider] = useState<AnalysisProvider>('vision');
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [posterThumbnail, setPosterThumbnail] = useState<string | null>(null);
   const [error, setError] = useState<AppError | null>(null);

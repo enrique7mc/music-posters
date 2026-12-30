@@ -1,12 +1,13 @@
 import { motion } from 'framer-motion';
-import { Artist } from '@/types';
+import { AnalysisProvider, Artist } from '@/types';
 import { TierBadge } from '../ui/Badge';
 import Card from '../ui/Card';
 import { staggerContainer, staggerItem } from '@/lib/animations';
+import { ANALYSIS_PROVIDER_LABELS } from '@/lib/constants';
 
 interface ArtistListProps {
   artists: Artist[];
-  provider: 'vision' | 'gemini' | 'hybrid';
+  provider: AnalysisProvider;
 }
 
 export default function ArtistList({ artists, provider }: ArtistListProps) {
@@ -21,7 +22,7 @@ export default function ArtistList({ artists, provider }: ArtistListProps) {
     {} as Record<string, number>
   );
 
-  const hasRanking = provider === 'gemini' || provider === 'hybrid';
+  const hasRanking = provider !== 'vision';
 
   return (
     <div className="space-y-6">
@@ -29,11 +30,11 @@ export default function ArtistList({ artists, provider }: ArtistListProps) {
       <div className="flex items-center justify-between">
         <h3 className="text-2xl font-bold text-dark-50">Extracted Artists ({artists.length})</h3>
         <span className="text-xs text-dark-400 bg-dark-800 px-3 py-1.5 rounded-md border border-dark-700">
-          {provider === 'hybrid' ? 'Hybrid AI' : provider === 'gemini' ? 'Gemini AI' : 'Vision API'}
+          {ANALYSIS_PROVIDER_LABELS[provider]}
         </span>
       </div>
 
-      {/* Tier summary cards (only for Gemini/Hybrid) */}
+      {/* Tier summary cards (not for Vision, which does not rank) */}
       {hasRanking && Object.keys(tierCounts).length > 0 && (
         <motion.div
           className="grid grid-cols-2 sm:grid-cols-4 gap-3"

@@ -7,7 +7,7 @@ to each artist:
 - **loved** — the lineup artist is already in the user's library (deterministic
   fuzzy name match).
 - **gem** — the user does not know them yet, but they are a likely taste match
-  (surfaced by Gemini, seeded from the loved set).
+  (surfaced by the LLM, seeded from the loved set).
 
 Personalization is **Apple Music only** — it is the platform that exposes a user
 library. On every other platform the lineup comes back untagged.
@@ -37,7 +37,7 @@ artist's visual-prominence weight.
 // src/types/index.ts
 export interface Artist {
   name: string;
-  weight?: number; // 1-10 visual-prominence score (Gemini/Hybrid)
+  weight?: number; // 1-10 visual-prominence score (LLM and Hybrid modes)
   tier?: 'headliner' | 'sub-headliner' | 'mid-tier' | 'undercard';
   reasoning?: string; // why this weight was assigned
   spotifyId?: string;
@@ -48,12 +48,12 @@ export interface Artist {
 }
 ```
 
-| Field                | Set for `loved`               | Set for `gem`                                       |
-| -------------------- | ----------------------------- | --------------------------------------------------- |
-| `affinity`           | `'loved'`                     | `'gem'`                                             |
-| `affinityConfidence` | the match similarity (≥ 0.85) | Gemini confidence (≥ 0.5, clamped to `[0,1]`)       |
-| `affinityReason`     | `'Already in your library'`   | Gemini's one-phrase reason (sanitized, ≤ 200 chars) |
-| `affinityLinkedTo`   | _unset_                       | up to 3 loved seed names ("for fans of …")          |
+| Field                | Set for `loved`               | Set for `gem`                                        |
+| -------------------- | ----------------------------- | ---------------------------------------------------- |
+| `affinity`           | `'loved'`                     | `'gem'`                                              |
+| `affinityConfidence` | the match similarity (≥ 0.85) | LLM confidence (≥ 0.5, clamped to `[0,1]`)           |
+| `affinityReason`     | `'Already in your library'`   | The LLM's one-phrase reason (sanitized, ≤ 200 chars) |
+| `affinityLinkedTo`   | _unset_                       | up to 3 loved seed names ("for fans of …")           |
 
 ### `PersonalizeResponse`
 
@@ -82,7 +82,7 @@ fields when this single (~10s) response lands.
 - **Method:** `POST` (anything else → `405`)
 - **Auth:** required — platform cookie set by login (`401` if missing)
 - **Rate limit:** `RateLimitPresets.moderate()`, applied after the auth check
-- **`maxDuration`:** `30` seconds (Vercel function config; the scan + Gemini pass
+- **`maxDuration`:** `30` seconds (Vercel function config; the scan + LLM pass
   can take ~10s, library scans longer)
 
 ### Request body
@@ -193,7 +193,7 @@ untouched). Steps:
 4. `matchLineup(lineupNames, lovedNames, LOVED_MATCH_THRESHOLD)` → tag `loved`.
 5. If there are no loved seeds, no unknowns, or the scan was incomplete → return
    loved-only.
-6. Seed Gemini with up to `GEM_SEED_CAP` loved names → `requestGems` →
+6. Seed the LLM with up to `GEM_SEED_CAP` loved names → `requestGems` →
    `selectGems` → tag `gem`.
 7. Recount `lovedCount`/`gemCount` from the **tagged artists** (not the match-list
    lengths), so counts stay in lockstep with the rendered chips.
@@ -209,10 +209,10 @@ function selectGems(
 ```
 
 Pure (no I/O), so the entire hardening surface is unit-testable. Turns untrusted
-Gemini output into sanitized, lineup-anchored gems:
+LLM output into sanitized, lineup-anchored gems:
 
 - **allowlist** — a gem survives only if its name maps (≥ `matchThreshold`,
-  default `0.85`) to a submitted **unknown** lineup name. Gemini cannot invent
+  default `0.85`) to a submitted **unknown** lineup name. The LLM cannot invent
   artists or re-tag a loved one.
 - **strip** — only `name`, `confidence`, `reason` are read; other fields ignored.
 - **confidence gate + clamp** — drop below `minConfidence` (default `0.5`); clamp
@@ -224,21 +224,22 @@ Gemini output into sanitized, lineup-anchored gems:
 
 ### `buildGemsPrompt(seedNames, unknownLineup)` → `string`
 
-Builds the Gemini prompt. Exported for prompt evaluation. Asks for
+Builds the LLM prompt. Exported for prompt evaluation. Asks for
 `{"gems":[{"name,confidence,reason}]}` ordered by confidence, "omit weak ones
 rather than padding".
 
 ### `parseGemsResponse(responseText)` → `RawGem[]`
 
-Extracts a gems array from a possibly-fenced, possibly-noisy Gemini reply.
+Extracts a gems array from a possibly-fenced, possibly-noisy LLM reply.
 **Never throws** — returns `[]` on any parse failure (so callers degrade to
 loved-only rather than 500). Handles a bare array, a `{gems:[...]}` object, and
 JSON embedded in surrounding prose.
 
 ### `requestGems(seedNames, unknownLineup)` → `Promise<RawGem[]>` (internal)
 
-Calls Gemini with retry + backoff. Returns `[]` (never throws) when
-`GEMINI_API_KEY` is unset, on network failure, or on non-JSON. A parsed-but-empty
+Calls the `LLM_PROVIDER` model (Gemini or Claude) with retry + backoff. Returns `[]`
+(never throws) when its API key is unset, on network failure, or on non-JSON. Errors
+that a retry cannot fix (400/401/402/403/404) are not retried. A parsed-but-empty
 result is a legitimate "no strong matches" and is **not** retried.
 
 ---
@@ -358,11 +359,11 @@ shuffle picks `limit` tracks.
 | `GEM_MATCH_THRESHOLD`     | `0.85`  | `personalize.ts`          | gem name must map this close to a lineup name |
 | `GEM_MIN_CONFIDENCE`      | `0.5`   | `personalize.ts`          | drop low-confidence gems                      |
 | `GEM_MAX_COUNT`           | `12`    | `personalize.ts`          | cap surfaced gems                             |
-| `GEM_SEED_CAP`            | `8`     | `personalize.ts`          | loved artists used to seed Gemini             |
+| `GEM_SEED_CAP`            | `8`     | `personalize.ts`          | loved artists used to seed the LLM            |
 | `GEM_LINKED_CAP`          | `3`     | `personalize.ts`          | loved seeds surfaced per gem                  |
 | `GEM_REASON_MAX_LEN`      | `200`   | `personalize.ts`          | cap untrusted reason text                     |
-| `GEMINI_MAX_ATTEMPTS`     | `3`     | `personalize.ts`          | Gemini retries                                |
-| `GEMINI_TIMEOUT_MS`       | `12000` | `personalize.ts`          | per-attempt Gemini deadline                   |
+| `LLM_MAX_ATTEMPTS`        | `3`     | `personalize.ts`          | LLM retries                                   |
+| `LLM_TIMEOUT_MS`          | `12000` | `personalize.ts`          | per-attempt LLM deadline                      |
 | `MAX_LIBRARY_PAGES`       | `50`    | `apple-music-platform.ts` | library scan page ceiling                     |
 
 ---
@@ -370,16 +371,18 @@ shuffle picks `limit` tracks.
 ## Environment variables
 
 Personalization needs the Apple Music credentials (for the library scan) and the
-Gemini key (for gems):
+LLM key (for gems):
 
-| Variable                  | Required for                  | Notes                                            |
-| ------------------------- | ----------------------------- | ------------------------------------------------ |
-| `APPLE_MUSIC_TEAM_ID`     | library scan, developer token | Apple Developer Team ID                          |
-| `APPLE_MUSIC_KEY_ID`      | library scan, developer token | MusicKit private key ID                          |
-| `APPLE_MUSIC_PRIVATE_KEY` | library scan, developer token | PEM, `\n`-escaped in env                         |
-| `GEMINI_API_KEY`          | gems                          | from https://ai.google.dev; missing → loved-only |
+| Variable                  | Required for                  | Notes                                                  |
+| ------------------------- | ----------------------------- | ------------------------------------------------------ |
+| `APPLE_MUSIC_TEAM_ID`     | library scan, developer token | Apple Developer Team ID                                |
+| `APPLE_MUSIC_KEY_ID`      | library scan, developer token | MusicKit private key ID                                |
+| `APPLE_MUSIC_PRIVATE_KEY` | library scan, developer token | PEM, `\n`-escaped in env                               |
+| `LLM_PROVIDER`            | gems                          | `gemini` (default) or `claude`                         |
+| `GEMINI_API_KEY`          | gems with Gemini              | from https://ai.google.dev; missing → loved-only       |
+| `ANTHROPIC_API_KEY`       | gems with Claude              | from https://platform.claude.com; missing → loved-only |
 
-Without `GEMINI_API_KEY` the feature degrades cleanly to loved-only (no gems, no
+Without a key for the selected LLM the feature degrades cleanly to loved-only (no gems, no
 cost). See [SETUP.md](../SETUP.md) for how to obtain each credential.
 
 ---

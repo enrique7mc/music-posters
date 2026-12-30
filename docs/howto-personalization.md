@@ -17,7 +17,7 @@ these hold:
    readable library).
 2. `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID`, and `APPLE_MUSIC_PRIVATE_KEY` are
    set (the library scan and developer token need them).
-3. `GEMINI_API_KEY` is set (gems only — loved still works without it).
+3. The API key for `LLM_PROVIDER` is set: `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (gems only — loved still works without it).
 
 ### Steps
 
@@ -27,6 +27,7 @@ these hold:
    APPLE_MUSIC_TEAM_ID=your_apple_team_id
    APPLE_MUSIC_KEY_ID=your_apple_music_key_id
    APPLE_MUSIC_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+   LLM_PROVIDER=gemini   # or claude, with ANTHROPIC_API_KEY
    GEMINI_API_KEY=your_gemini_api_key
    ```
 
@@ -50,7 +51,7 @@ shows one `POST /api/personalize` returning `200` with `lovedCount` / `gemCount`
 
 ## Test without an Apple account (dev mode)
 
-You do not need a real Apple Music library or a Gemini key to exercise the UI. Dev
+You do not need a real Apple Music library or an LLM key to exercise the UI. Dev
 mode fabricates loved/gem tags with no external calls.
 
 ### Steps
@@ -72,7 +73,7 @@ mode fabricates loved/gem tags with no external calls.
 
 The personalization header renders from `mockPersonalize()`
 (`src/lib/mock-data.ts`) — loved chips and gem cards appear with no real library
-scan or Gemini call. This is the fastest way to iterate on
+scan or LLM call. This is the fastest way to iterate on
 `PersonalizationHeader.tsx`.
 
 > Dev mode is blocked when `NODE_ENV=production`, so it is safe to leave
@@ -82,7 +83,7 @@ scan or Gemini call. This is the fastest way to iterate on
 
 ## Test with a real Apple Music account
 
-The library scan and Gemini gems only run against a real Music User Token.
+The library scan and LLM gems only run against a real Music User Token.
 
 ### Steps
 
@@ -117,13 +118,13 @@ poster with artists you actually follow.
 
 All thresholds live as named constants — change them at the source and restart.
 
-| Want to…                            | Change                                   | In                                               |
-| ----------------------------------- | ---------------------------------------- | ------------------------------------------------ |
-| Be stricter/looser about "loved"    | `LOVED_MATCH_THRESHOLD` (default `0.85`) | `src/lib/artist-match.ts`                        |
-| Accept lower-confidence gems        | `GEM_MIN_CONFIDENCE` (default `0.5`)     | `src/lib/personalize.ts`                         |
-| Surface more/fewer gems             | `GEM_MAX_COUNT` (default `12`)           | `src/lib/personalize.ts`                         |
-| Seed Gemini with more loved artists | `GEM_SEED_CAP` (default `8`)             | `src/lib/personalize.ts`                         |
-| Scan larger libraries               | `MAX_LIBRARY_PAGES` (default `50`)       | `src/lib/music-platform/apple-music-platform.ts` |
+| Want to…                             | Change                                   | In                                               |
+| ------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| Be stricter/looser about "loved"     | `LOVED_MATCH_THRESHOLD` (default `0.85`) | `src/lib/artist-match.ts`                        |
+| Accept lower-confidence gems         | `GEM_MIN_CONFIDENCE` (default `0.5`)     | `src/lib/personalize.ts`                         |
+| Surface more/fewer gems              | `GEM_MAX_COUNT` (default `12`)           | `src/lib/personalize.ts`                         |
+| Seed the LLM with more loved artists | `GEM_SEED_CAP` (default `8`)             | `src/lib/personalize.ts`                         |
+| Scan larger libraries                | `MAX_LIBRARY_PAGES` (default `50`)       | `src/lib/music-platform/apple-music-platform.ts` |
 
 > Lowering `LOVED_MATCH_THRESHOLD` raises the risk of a false "loved", which is the
 > feature's worst failure mode (see
@@ -172,18 +173,18 @@ deliberately if you change the rules.
 - **No loved overlap.** If 0 lineup artists are in your library, gems are skipped
   and (if there are also no loved) the header hides itself. Try a poster with
   artists you follow.
-- **`degraded: true`.** Check the server console for a scan or Gemini error. The
+- **`degraded: true`.** Check the server console for a scan or LLM error. The
   client hides the header whenever the response is degraded.
 
 ### Loved chips show but no gems
 
-- **`GEMINI_API_KEY` not set** → the engine logs
-  `GEMINI_API_KEY not set — skipping gems` and returns loved-only. Add the key.
+- **LLM key not set** → the engine logs `GEMINI_API_KEY environment variable is not
+set` (or `ANTHROPIC_API_KEY`) and returns loved-only. Add the key.
 - **Incomplete library scan.** If the scan logged `complete: false` (a page error
   or the 50-page ceiling), the gem pass is skipped on purpose so a half-scanned
   library cannot mislabel a loved artist as a gem. Large libraries may need a
   higher `MAX_LIBRARY_PAGES`.
-- **Gemini found nothing strong.** A parsed-but-empty Gemini reply is a legitimate
+- **The LLM found nothing strong.** A parsed-but-empty reply is a legitimate
   "no strong matches" and is not retried. The header simply shows loved only.
 
 ### Wrong / surprising "loved" tags
@@ -206,8 +207,8 @@ deliberately if you change the rules.
 
 ### The request is slow / times out near 30s
 
-- The route's `maxDuration` is 30s. A very large library plus Gemini can approach
-  it; the per-page (8s) and per-Gemini-attempt (12s) timeouts bound individual
+- The route's `maxDuration` is 30s. A very large library plus a slow LLM can approach
+  it; the per-page (8s) and per-LLM-attempt (12s) timeouts bound individual
   calls so one hung call can't ride to the kill. If you routinely hit the wall,
   lower `MAX_LIBRARY_PAGES` or `GEM_SEED_CAP`.
 

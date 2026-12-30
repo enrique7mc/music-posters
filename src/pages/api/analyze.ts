@@ -2,12 +2,13 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import formidable, { Fields, Files } from 'formidable';
 import fs from 'fs';
 import { analyzeImage } from '@/lib/ocr';
-import { analyzeImageWithGeminiRetry } from '@/lib/gemini';
+import { analyzeImageWithLlmRetry } from '@/lib/llm-image-analyzer';
 import { analyzeImageHybrid } from '@/lib/hybrid-analyzer';
 import { isAuthenticatedOrDev } from '@/lib/auth';
+import { ANALYSIS_PROVIDER_LABELS } from '@/lib/constants';
 import { isDevModeAvailable, getDevConfig } from '@/lib/dev-mode';
-import { mockVisionArtists, mockGeminiArtists } from '@/lib/mock-data';
-import { AnalyzeResponse } from '@/types';
+import { mockVisionArtists, mockRankedArtists } from '@/lib/mock-data';
+import { AnalysisProvider, AnalyzeResponse } from '@/types';
 import { applyRateLimit, RateLimitPresets } from '@/lib/rate-limit';
 import { validateImageFile, ALLOWED_IMAGE_MIME_TYPES } from '@/lib/validation';
 
@@ -76,7 +77,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const mockDelayMs = devConfig?.mockDelayMs ?? 0;
 
     // Determine which analysis provider to use
-    const provider = process.env.IMAGE_ANALYSIS_PROVIDER || 'vision';
+    const configured = process.env.IMAGE_ANALYSIS_PROVIDER || 'vision';
+    // An unknown value (a typo) runs Vision, so report Vision to the client too
+    const provider = (
+      Object.hasOwn(ANALYSIS_PROVIDER_LABELS, configured) ? configured : 'vision'
+    ) as AnalysisProvider;
 
     console.log(`[Analyze API] Using provider: ${provider}`);
     if (useMockData) {
@@ -87,8 +92,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (useMockData) {
       // Return mock data instead of calling real APIs
-      const mockArtists =
-        provider === 'gemini' || provider === 'hybrid' ? mockGeminiArtists : mockVisionArtists;
+      const mockArtists = ['gemini', 'claude', 'hybrid'].includes(provider)
+        ? mockRankedArtists
+        : mockVisionArtists;
 
       // Apply configurable delay
       if (mockDelayMs > 0) {
@@ -102,13 +108,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       };
       console.log(`[DEV MODE] Returning ${mockArtists.length} mock artists (${provider} style)`);
     } else if (provider === 'hybrid') {
-      // Use Hybrid Mode: Vision OCR + Gemini AI
-      console.log('[Analyze API] Analyzing with Hybrid Mode (Vision + Gemini)...');
+      // Use Hybrid Mode: Vision OCR + the LLM_PROVIDER model
+      console.log('[Analyze API] Analyzing with Hybrid Mode (Vision + LLM)...');
       result = await analyzeImageHybrid(imageBuffer, imageFile.mimetype ?? 'image/jpeg');
-    } else if (provider === 'gemini') {
-      // Use Gemini 3.6 Flash with vision-first approach
-      console.log('[Analyze API] Analyzing with Gemini...');
-      result = await analyzeImageWithGeminiRetry(imageBuffer, imageFile.mimetype ?? 'image/jpeg');
+    } else if (provider === 'gemini' || provider === 'claude') {
+      // Send the image alone to that LLM
+      console.log(`[Analyze API] Analyzing with ${provider}...`);
+      result = await analyzeImageWithLlmRetry(
+        imageBuffer,
+        imageFile.mimetype ?? 'image/jpeg',
+        provider
+      );
     } else {
       // Use Google Cloud Vision (default)
       console.log('[Analyze API] Analyzing with Vision API...');
@@ -142,7 +152,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const response: AnalyzeResponse = {
       artists: result.artists,
       rawText: result.rawText,
-      provider: provider as 'vision' | 'gemini' | 'hybrid',
+      provider,
       posterThumbnail, // Optional: base64 thumbnail for playlist cover
       eventName,
     };
@@ -150,7 +160,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Log extracted artists for debugging
     console.log(`\n=== IMAGE ANALYSIS COMPLETE (Provider: ${provider}) ===`);
     console.log(`Total artists extracted: ${result.artists.length}`);
-    if (provider === 'gemini' && result.artists.some((a) => a.weight)) {
+    if ((provider === 'gemini' || provider === 'claude') && result.artists.some((a) => a.weight)) {
       console.log('\nArtists (sorted by weight):');
       const sorted = [...result.artists].sort((a, b) => (b.weight || 0) - (a.weight || 0));
       sorted.forEach((artist, index) => {

@@ -26,7 +26,7 @@ import { errDetail } from '@/lib/safe-log';
  * Hardening:
  * - Validation strips any client-supplied affinity metadata and caps artist
  *   count + name length (see personalizeSchema).
- * - The engine never throws on a sub-failure; on library/Gemini errors it returns
+ * - The engine never throws on a sub-failure; on library/LLM errors it returns
  *   a degraded result and the client hides the loved/gems UI.
  * - Exception: when Apple rejects the user token (401/403), the route clears the
  *   auth cookies and returns 401, so the client's 401 handler sends the user to
@@ -36,7 +36,7 @@ import { errDetail } from '@/lib/safe-log';
  * platforms return the plain lineup with degraded=true.
  */
 export const config = {
-  // The library scan + Gemini gems pass can take ~10s; give the function headroom.
+  // The library scan + LLM gems pass can take ~10s; give the function headroom.
   // Vercel Hobby permits up to 60s; create-playlist already ships maxDuration: 30.
   maxDuration: 30,
 };
@@ -82,7 +82,7 @@ export default async function handler(
     (requestedPlatform as MusicPlatform) || authenticatedPlatform || 'apple-music';
 
   // Dev mock: fabricate loved/gem tags (no external calls) so the loved/gems
-  // header can be exercised without a real library or Gemini. mockDelayMs lets
+  // header can be exercised without a real library or LLM. mockDelayMs lets
   // you also feel the "personalizing…" state.
   if (useMock) {
     console.log('[DEV MODE] Personalize mocked — fabricating loved/gem tags');

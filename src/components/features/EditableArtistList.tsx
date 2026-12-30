@@ -1,17 +1,18 @@
 import { motion } from 'framer-motion';
-import { Artist, ArtistInputSource } from '@/types';
+import { AnalysisProvider, Artist, ArtistInputSource } from '@/types';
 import { TierBadge } from '../ui/Badge';
 import Card from '../ui/Card';
 import Checkbox from '../ui/Checkbox';
 import Button from '../ui/Button';
 import { staggerContainer, staggerItem } from '@/lib/animations';
+import { ANALYSIS_PROVIDER_LABELS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import type { TrackCountMode } from './TrackCountModeSelector';
 import TrackCountInput from './TrackCountInput';
 
 interface EditableArtistListProps {
   artists: Artist[];
-  provider: 'vision' | 'gemini' | 'hybrid';
+  provider: AnalysisProvider;
   trackCountMode: TrackCountMode;
   perArtistCounts: Record<string, number>;
   selectedArtists: Set<string>;
@@ -45,7 +46,7 @@ export default function EditableArtistList({
   );
 
   const isManual = inputSource === 'text';
-  const hasRanking = !isManual && (provider === 'gemini' || provider === 'hybrid');
+  const hasRanking = !isManual && provider !== 'vision';
 
   return (
     <div className="surface space-y-4 p-4 sm:p-5">
@@ -55,17 +56,11 @@ export default function EditableArtistList({
           Review Artists ({artists.length})
         </h3>
         <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-white/50">
-          {isManual
-            ? 'Entered manually'
-            : provider === 'hybrid'
-              ? 'Hybrid AI'
-              : provider === 'gemini'
-                ? 'Gemini AI'
-                : 'Vision API'}
+          {isManual ? 'Entered manually' : ANALYSIS_PROVIDER_LABELS[provider]}
         </span>
       </div>
 
-      {/* Tier summary cards (only for Gemini/Hybrid) */}
+      {/* Tier summary cards (not for Vision, which does not rank) */}
       {hasRanking && Object.keys(tierCounts).length > 0 && (
         <motion.div
           className="grid grid-cols-2 gap-2 sm:grid-cols-4"

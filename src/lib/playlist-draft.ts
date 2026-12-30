@@ -18,6 +18,7 @@
 // NEVER part of the draft. Nothing survives closing the tab.
 
 import {
+  AnalysisProvider,
   Artist,
   ArtistInputSource,
   MusicPlatform,
@@ -52,8 +53,6 @@ export const LEGACY_FLOW_SESSION_KEYS = [
   'trackWarnings',
   'inputSource',
 ] as const;
-
-export type AnalysisProvider = 'vision' | 'gemini' | 'hybrid';
 
 export interface PlaylistDraftOwner {
   /** Stable draft owner ID; an opaque credential fingerprint for Apple Music. */
@@ -134,7 +133,7 @@ const TRACK_COUNT_MODES: readonly TrackCountMode[] = [
   'per-artist',
 ];
 const TRACK_SELECTION_MODES: readonly TrackSelectionMode[] = ['popular', 'balanced', 'deep-cuts'];
-const ANALYSIS_PROVIDERS: readonly AnalysisProvider[] = ['vision', 'gemini', 'hybrid'];
+const ANALYSIS_PROVIDERS: readonly AnalysisProvider[] = ['vision', 'gemini', 'claude', 'hybrid'];
 
 // ============================================================================
 // Storage access

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **Claude as an LLM option.** Set `LLM_PROVIDER=claude` and `ANTHROPIC_API_KEY` to use
+  Claude for hybrid poster analysis and hidden gems. Gemini stays the default.
+  `IMAGE_ANALYSIS_PROVIDER` also accepts `claude`, which reads the poster without OCR.
 - **Private site.** Production now refuses every request that did not pass the
   Cloudflare Access login, including direct connections to Vercel. Local
   development does not change.

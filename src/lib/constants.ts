@@ -1,3 +1,5 @@
+import type { AnalysisProvider } from '@/types';
+
 /**
  * Maximum number of artists allowed per search request.
  * Limits API calls to prevent rate limiting and excessive processing time.
@@ -32,3 +34,11 @@ export const MAX_TRACKS_PER_ARTIST = 25;
  * warnings, API validation, and the create-playlist button gate.
  */
 export const MAX_PLAYLIST_TRACKS = 2000;
+
+/** Badge text for the method that read the poster. */
+export const ANALYSIS_PROVIDER_LABELS: Record<AnalysisProvider, string> = {
+  vision: 'Vision API',
+  gemini: 'Gemini AI',
+  claude: 'Claude AI',
+  hybrid: 'Hybrid AI',
+};

@@ -100,11 +100,11 @@ You drove the personalization feature end to end without any real accounts:
 
 ### Switch to the real engine
 
-To run the actual library scan and Gemini gems instead of mocks:
+To run the actual library scan and LLM gems instead of mocks:
 
 1. Turn `DEV_MODE=false` (or just turn skipAuth off in the panel).
-2. Add the Apple Music credentials and `GEMINI_API_KEY` to `.env` (see
-   [../SETUP.md](../SETUP.md)).
+2. Add the Apple Music credentials, `LLM_PROVIDER` and its API key to `.env`
+   (see [../SETUP.md](../SETUP.md)).
 3. Connect Apple Music for real and upload a poster that overlaps your library.
 
 The exact same screen now shows _your_ loved artists and gems picked for _your_

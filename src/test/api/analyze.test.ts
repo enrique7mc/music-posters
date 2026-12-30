@@ -4,6 +4,7 @@ import handler from '@/pages/api/analyze';
 
 const mocks = vi.hoisted(() => ({
   analyzeImage: vi.fn(),
+  analyzeWithLlm: vi.fn(),
   readFileSync: vi.fn(() => Buffer.from('image')),
   unlinkSync: vi.fn(),
   validateImageFile: vi.fn(async () => ({
@@ -33,7 +34,7 @@ vi.mock('fs', () => ({
 }));
 
 vi.mock('@/lib/ocr', () => ({ analyzeImage: mocks.analyzeImage }));
-vi.mock('@/lib/gemini', () => ({ analyzeImageWithGeminiRetry: vi.fn() }));
+vi.mock('@/lib/llm-image-analyzer', () => ({ analyzeImageWithLlmRetry: mocks.analyzeWithLlm }));
 vi.mock('@/lib/hybrid-analyzer', () => ({ analyzeImageHybrid: vi.fn() }));
 vi.mock('@/lib/auth', () => ({ isAuthenticatedOrDev: vi.fn(() => true) }));
 vi.mock('@/lib/dev-mode', () => ({
@@ -53,6 +54,34 @@ describe('/api/analyze', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.IMAGE_ANALYSIS_PROVIDER = 'vision';
+  });
+
+  it.each(['gemini', 'claude'])('sends the poster to %s when it is selected', async (provider) => {
+    process.env.IMAGE_ANALYSIS_PROVIDER = provider;
+    mocks.analyzeWithLlm.mockResolvedValueOnce({
+      artists: [{ name: 'Artist One', weight: 9 }],
+      rawText: '{}',
+    });
+    const { req, res } = createMocks({ method: 'POST' });
+
+    await handler(req as any, res as any);
+
+    expect(mocks.analyzeWithLlm).toHaveBeenCalledWith(expect.any(Buffer), 'image/jpeg', provider);
+    expect(res._getJSONData()).toMatchObject({
+      provider,
+      artists: [{ name: 'Artist One', weight: 9 }],
+    });
+  });
+
+  it('reports vision when the configured provider is unknown', async () => {
+    process.env.IMAGE_ANALYSIS_PROVIDER = 'claude ';
+    mocks.analyzeImage.mockResolvedValueOnce({ artists: [{ name: 'Artist One' }], rawText: '' });
+    const { req, res } = createMocks({ method: 'POST' });
+
+    await handler(req as any, res as any);
+
+    expect(mocks.analyzeWithLlm).not.toHaveBeenCalled();
+    expect(res._getJSONData().provider).toBe('vision');
   });
 
   it('deletes the temporary upload when image analysis fails', async () => {

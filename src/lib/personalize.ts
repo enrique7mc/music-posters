@@ -6,43 +6,42 @@
  *           fuzzy match at the conservative 0.85 threshold — a false "loved"
  *           breaks trust, so the bar is high).
  *   gem   = the user doesn't know them yet but is a likely taste match, surfaced
- *           by Gemini seeded from the loved set.
+ *           by an LLM (Gemini or Claude) seeded from the loved set.
  *
  * Design (locked, eng review 2026-06-02):
  *   ~/.gstack/projects/enrique7mc-music-posters/oem-main-design-20260530-162634.md
  *
  * Hardening (Codex outside-voice):
- *   - Gemini output is UNTRUSTED: gem names are allowlisted to the submitted
+ *   - LLM output is UNTRUSTED: gem names are allowlisted to the submitted
  *     unknown lineup, unexpected fields stripped, deduped, capped, and gated on a
  *     minimum confidence.
  *   - Partial success, never a hard failure: a library-scan failure returns the
- *     plain lineup; a Gemini failure returns loved annotations only. The caller
+ *     plain lineup; an LLM failure returns loved annotations only. The caller
  *     can always render something. The one exception: a PlatformAccessError (the
  *     platform rejected the user token) is rethrown so the route can ask the
  *     user to reconnect.
- *   - Empty-loved (0 overlap) → skip Gemini entirely (no call, no cost).
+ *   - Empty-loved (0 overlap) → skip the LLM entirely (no call, no cost).
  */
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { Artist } from '@/types';
 import { matchLineup, similarity, LOVED_MATCH_THRESHOLD } from '@/lib/artist-match';
 import { MusicPlatformService, PlatformAccessError } from '@/lib/music-platform/types';
+import { generateText, getLlmProvider, isNonRetryableLlmError } from '@/lib/llm';
 import { errDetail } from '@/lib/safe-log';
 
-const GEMINI_MODEL = 'gemini-3.6-flash';
 const GEM_MAX_COUNT = 12; // cap surfaced gems so the screen stays scannable
 const GEM_MIN_CONFIDENCE = 0.5; // drop low-confidence guesses
 // Gem name must clearly map back to a submitted lineup name. Independent of
-// LOVED_MATCH_THRESHOLD despite the shared 0.85 — this gates a Gemini name
+// LOVED_MATCH_THRESHOLD despite the shared 0.85 — this gates an LLM name
 // against the lineup, not a lineup name against the loved set.
 const GEM_MATCH_THRESHOLD = 0.85;
-const GEM_SEED_CAP = 8; // how many loved artists to seed Gemini with
+const GEM_SEED_CAP = 8; // how many loved artists to seed the LLM with
 const GEM_LINKED_CAP = 3; // loved seeds surfaced per gem ("for fans of …")
-const GEM_REASON_MAX_LEN = 200; // cap untrusted Gemini reason text before it reaches state/DOM
-const GEMINI_MAX_ATTEMPTS = 3;
-const GEMINI_TIMEOUT_MS = 12000; // per-attempt deadline so a hung Gemini call can't ride to the 30s route kill
+const GEM_REASON_MAX_LEN = 200; // cap untrusted LLM reason text before it reaches state/DOM
+const LLM_MAX_ATTEMPTS = 3;
+const LLM_TIMEOUT_MS = 12000; // per-attempt deadline so a hung LLM call can't ride to the 30s route kill
 
-/** Reject if `promise` doesn't settle within `ms`. Used to bound the Gemini call. */
+/** Reject if `promise` doesn't settle within `ms`. Used to bound the LLM call. */
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
@@ -64,11 +63,11 @@ export interface PersonalizeResult {
   artists: Artist[];
   lovedCount: number;
   gemCount: number;
-  /** True if a sub-step failed (library or Gemini) and results are degraded. */
+  /** True if a sub-step failed (library or LLM) and results are degraded. */
   degraded: boolean;
 }
 
-/** Raw, untrusted gem object as it may arrive from Gemini. */
+/** Raw, untrusted gem object as it may arrive from the LLM. */
 export interface RawGem {
   name?: unknown;
   confidence?: unknown;
@@ -84,7 +83,7 @@ export interface SelectedGem {
 }
 
 /**
- * Extract a gems array from a (possibly fenced, possibly noisy) Gemini text
+ * Extract a gems array from a (possibly fenced, possibly noisy) LLM text
  * response. Never throws — returns [] on any parse failure so callers degrade
  * to loved-only rather than 500.
  */
@@ -118,7 +117,7 @@ export function parseGemsResponse(responseText: string): RawGem[] {
  * Turn untrusted raw gems into sanitized, lineup-anchored gems. Pure (no I/O),
  * so the whole hardening surface is unit-testable:
  *  - allowlist: a gem only survives if its name maps (>= threshold) to one of the
- *    submitted unknown lineup names — Gemini cannot invent artists.
+ *    submitted unknown lineup names — the LLM cannot invent artists.
  *  - strip: only name/confidence/reason are read; everything else is ignored.
  *  - confidence gate + clamp to [0, 1].
  *  - dedupe by lineup name, keeping the highest-confidence gem.
@@ -156,7 +155,7 @@ export function selectGems(
     }
     if (!bestName || bestSim < matchThreshold) continue; // hallucinated / off-lineup
 
-    // Gemini is untrusted: cap the reason so a runaway/hostile response can't
+    // The LLM is untrusted: cap the reason so a runaway/hostile response can't
     // blow the header layout or bloat the response (name + confidence are
     // already bounded; reason was the one unbounded field).
     const reason =
@@ -166,7 +165,7 @@ export function selectGems(
             // spaces first, then strip control + zero-width / bidi-override chars
             // (which can mangle the card layout or spoof text direction), then cap.
             .replace(/\s+/g, ' ')
-            // eslint-disable-next-line no-control-regex
+
             .replace(
               /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,
               ''
@@ -197,35 +196,26 @@ export function buildGemsPrompt(seedNames: string[], unknownLineup: string[]): s
 }
 
 /**
- * Ask Gemini for gems. Returns raw (unsanitized) gems, or [] on any failure
- * (missing key, network, non-JSON). Retries with exponential backoff. Never
- * throws — gems are a best-effort enhancement.
+ * Ask the LLM for gems. Returns raw (unsanitized) gems, or [] on any failure
+ * (missing key, network, non-JSON). Retries transient errors with exponential
+ * backoff. Never throws — gems are a best-effort enhancement.
  */
 async function requestGems(seedNames: string[], unknownLineup: string[]): Promise<RawGem[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.warn('[Personalize] GEMINI_API_KEY not set — skipping gems');
-    return [];
-  }
-
   const prompt = buildGemsPrompt(seedNames, unknownLineup);
-  const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({ model: GEMINI_MODEL });
 
-  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= LLM_MAX_ATTEMPTS; attempt++) {
     try {
-      const result = await withTimeout(
-        model.generateContent(prompt),
-        GEMINI_TIMEOUT_MS,
-        'Gemini gems'
+      const text = await withTimeout(
+        generateText(getLlmProvider(), { prompt }),
+        LLM_TIMEOUT_MS,
+        'LLM gems'
       );
-      const text = result.response.text();
-      const gems = parseGemsResponse(text);
-      if (gems.length > 0) return gems;
-      // Parsed but empty — a legitimate "no strong matches" answer; don't retry.
-      return [];
+      // Parsed but empty is a legitimate "no strong matches" answer; don't retry.
+      return parseGemsResponse(text);
     } catch (error) {
-      console.error(`[Personalize] Gemini gems attempt ${attempt} failed:`, error);
-      if (attempt < GEMINI_MAX_ATTEMPTS) {
+      console.error(`[Personalize] LLM gems attempt ${attempt} failed:`, error);
+      if (isNonRetryableLlmError(error)) break;
+      if (attempt < LLM_MAX_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, Math.pow(2, attempt) * 500));
       }
     }
@@ -303,11 +293,11 @@ export async function personalizeLineup(
     return { artists: annotated, lovedCount: loved.length, gemCount: 0, degraded };
   }
 
-  // 4. Gems: seed Gemini with the loved set (the proven taste anchor).
+  // 4. Gems: seed the LLM with the loved set (the proven taste anchor).
   const seeds = loved.map((l) => l.matched).slice(0, GEM_SEED_CAP);
   const rawGems = await requestGems(seeds, unknown);
   if (rawGems.length === 0) {
-    // Gemini failed or found nothing — loved annotations still stand.
+    // The LLM failed or found nothing — loved annotations still stand.
     return { artists: annotated, lovedCount: loved.length, gemCount: 0, degraded };
   }
 
