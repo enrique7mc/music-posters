@@ -96,7 +96,12 @@ dedicated random value is recommended so the two secrets can rotate independentl
 ## 3. Set Up an LLM: Gemini or Claude (recommended)
 
 The LLM powers image ranking and the hidden-gems recommendations. You need one of
-the two. To switch later, change `LLM_PROVIDER` and restart (or redeploy).
+the two. To switch later, set the other API key, change these
+variables, then restart (or redeploy):
+
+- `LLM_PROVIDER` — the hidden gems, and posters in `hybrid` mode.
+- `IMAGE_ANALYSIS_PROVIDER` — posters, only if it is `gemini` or `claude`. That value
+  selects the poster model directly and ignores `LLM_PROVIDER`.
 
 ### Gemini
 

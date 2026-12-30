@@ -155,7 +155,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Log extracted artists for debugging
     console.log(`\n=== IMAGE ANALYSIS COMPLETE (Provider: ${provider}) ===`);
     console.log(`Total artists extracted: ${result.artists.length}`);
-    if (provider !== 'vision' && result.artists.some((a) => a.weight)) {
+    if ((provider === 'gemini' || provider === 'claude') && result.artists.some((a) => a.weight)) {
       console.log('\nArtists (sorted by weight):');
       const sorted = [...result.artists].sort((a, b) => (b.weight || 0) - (a.weight || 0));
       sorted.forEach((artist, index) => {
