@@ -5,28 +5,30 @@ This guide walks you through setting up Music Posters (Playlistd) from scratch.
 > **Which platform should I set up?** The **Spotify path is currently broken** by
 > Spotify's February 2026 Web API changes (Development Mode now requires the app
 > owner's Premium, plus removed endpoints). **Apple Music is the working
-> platform.** If you only want a working app, set up **Apple Music + Gemini** and
+> platform.** If you only want a working app, set up **Apple Music + Gemini or Claude** and
 > skip the Spotify steps. See [SPOTIFY_MIGRATION.md](SPOTIFY_MIGRATION.md).
 
 ## What you need
 
 Pick based on what you want to run:
 
-| Goal                       | Required                                            |
-| -------------------------- | --------------------------------------------------- |
-| Working app (recommended)  | Node.js 24, Apple Developer account, Gemini API key |
-| Spotify (currently broken) | Node.js 24, Spotify account, Google Cloud account   |
-| Best image analysis        | add Google Cloud Vision (for `hybrid` mode)         |
+| Goal                       | Required                                          |
+| -------------------------- | ------------------------------------------------- |
+| Working app (recommended)  | Node.js 24, Apple Developer account, LLM API key  |
+| Spotify (currently broken) | Node.js 24, Spotify account, Google Cloud account |
+| Best image analysis        | add Google Cloud Vision (for `hybrid` mode)       |
 
 Image analysis is chosen with `IMAGE_ANALYSIS_PROVIDER`:
 
-- `hybrid` (recommended) — Vision OCR + Gemini ranking. Needs **both** Vision and
-  Gemini credentials.
+- `hybrid` (recommended) — Vision OCR + LLM ranking. Needs Vision credentials **and**
+  the key for `LLM_PROVIDER`.
 - `gemini` — Gemini vision only. Needs `GEMINI_API_KEY`.
+- `claude` — Claude vision only. Needs `ANTHROPIC_API_KEY`.
 - `vision` — OCR only, no ranking. Needs Google Cloud Vision.
 
-`GEMINI_API_KEY` is also what powers the **hidden gems** in personalization, so
-setting up Gemini is recommended regardless.
+`LLM_PROVIDER` (`gemini` by default, or `claude`) selects the model for `hybrid`
+analysis and for the **hidden gems** in personalization. An LLM key is recommended
+regardless of the image-analysis mode.
 
 ## 1. Install Dependencies
 
@@ -49,7 +51,7 @@ fake token can never reach a real API) and **mockAnalysis**. The full
 upload → review-artists → review-tracks → success flow runs against mock data with
 no external calls.
 
-Add `GEMINI_API_KEY` + `IMAGE_ANALYSIS_PROVIDER=gemini` (§3) and switch
+Add an LLM key + `IMAGE_ANALYSIS_PROVIDER=gemini` or `claude` (§3) and switch
 `mockAnalysis` off to analyze real posters — that still needs no music platform.
 
 > The dev endpoints are loopback-only, and env vars are read at process start:
@@ -91,27 +93,42 @@ dedicated random value is recommended so the two secrets can rotate independentl
 > Apple Music authorization requires the browser host to match `NEXTAUTH_URL`.
 > Use `127.0.0.1`, not `localhost`, or `store-token` returns `403 Invalid origin`.
 
-## 3. Set Up Google Gemini API (recommended)
+## 3. Set Up an LLM: Gemini or Claude (recommended)
 
-Gemini powers image ranking (in `gemini`/`hybrid` modes) and the hidden-gems
-recommendations.
+The LLM powers image ranking and the hidden-gems recommendations. You need one of
+the two. To switch later, change `LLM_PROVIDER` and restart (or redeploy).
+
+### Gemini
 
 1. Visit https://ai.google.dev and sign in.
 2. Create or select a project and generate an **API key**.
 3. Add it to `.env`:
 
    ```env
+   LLM_PROVIDER=gemini
    GEMINI_API_KEY=your_gemini_api_key
    IMAGE_ANALYSIS_PROVIDER=hybrid   # or 'gemini'
    ```
 
-Cost is about $0.0001 per poster analysis. Without `GEMINI_API_KEY`,
-personalization degrades to loved-only (no gems) and `gemini`/`hybrid` analysis
-won't work.
+### Claude
+
+1. Visit https://platform.claude.com and sign in.
+2. Create an **API key**.
+3. Add it to `.env`:
+
+   ```env
+   LLM_PROVIDER=claude
+   ANTHROPIC_API_KEY=your_anthropic_api_key
+   IMAGE_ANALYSIS_PROVIDER=hybrid   # or 'claude'
+   ```
+
+Without a key for the selected LLM, personalization degrades to loved-only (no
+gems), `hybrid` falls back to OCR with no ranking, and `gemini`/`claude` analysis
+fails. See [Cost Considerations](#cost-considerations) for prices.
 
 ## 4. Set Up Google Cloud Vision API (for `vision` or `hybrid`)
 
-Skip this if you use `IMAGE_ANALYSIS_PROVIDER=gemini`.
+Skip this if you use `IMAGE_ANALYSIS_PROVIDER=gemini` or `claude`.
 
 ### 4.1 Create a project and enable billing
 
@@ -173,9 +190,10 @@ APPLE_MUSIC_KEY_ID=your_apple_music_key_id
 APPLE_MUSIC_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
 DRAFT_OWNER_SECRET=replace_with_a_random_64_character_hex_value
 
-# Image analysis: 'vision' | 'gemini' | 'hybrid'
+# Image analysis: 'vision' | 'gemini' | 'claude' | 'hybrid'
 IMAGE_ANALYSIS_PROVIDER=hybrid
-GEMINI_API_KEY=your_gemini_api_key
+LLM_PROVIDER=gemini                                        # or 'claude'
+GEMINI_API_KEY=your_gemini_api_key                         # or ANTHROPIC_API_KEY
 GOOGLE_APPLICATION_CREDENTIALS=./google-credentials.json   # needed for vision/hybrid
 
 # Tour setlists (optional): the "Prefer tour setlists" toggle
@@ -219,7 +237,7 @@ For the recommended setup, confirm:
 
 - ✅ MusicKit key created; `APPLE_MUSIC_TEAM_ID` / `KEY_ID` / `PRIVATE_KEY` set
 - ✅ `DRAFT_OWNER_SECRET` set to an independent random value (recommended)
-- ✅ `GEMINI_API_KEY` set and `IMAGE_ANALYSIS_PROVIDER` chosen
+- ✅ `LLM_PROVIDER` and its API key set, and `IMAGE_ANALYSIS_PROVIDER` chosen
 - ✅ `google-credentials.json` in the project root, **or** `GOOGLE_CREDENTIALS_JSON`
   set inline (if using `vision`/`hybrid`)
 - ✅ `NEXTAUTH_URL=http://127.0.0.1:3000` (Apple Music origin check)
@@ -266,7 +284,8 @@ panel — see
 
 ### "Failed to analyze image"
 
-- `gemini`/`hybrid`: check `GEMINI_API_KEY`. `vision`/`hybrid`: check
+- `gemini`/`claude`: check that provider's API key and credits. `hybrid` with no
+  ranking: check the `LLM_PROVIDER` key and credits. `vision`/`hybrid`: check
   `google-credentials.json` exists, Vision API is enabled, and billing is on.
 
 ### "Could not find any tracks"
@@ -313,6 +332,8 @@ To run a production build on your computer, turn the login check off:
 - **Apple Music API / Spotify API:** free (a paid Apple Developer membership is
   required to issue MusicKit keys).
 - **Gemini:** ~$0.0001 per poster analysis.
+- **Claude (Opus 5.6):** about $0.08 for a 50-artist poster and $0.01 for each
+  hidden-gems request, measured in December 2026.
 - **Google Vision:** first 1,000 requests/month free, then $1.50 per 1,000.
 
 ## Next Steps

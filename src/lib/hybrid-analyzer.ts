@@ -1,25 +1,24 @@
 import { Artist } from '@/types';
 import { extractTextFromImage } from './ocr';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { parseGeminiResponse } from './gemini-parser';
-import { isNonRetryableGeminiError } from './gemini';
+import { generateText, getLlmProvider, isNonRetryableLlmError } from './llm';
+import { parseLineupResponse } from './llm-response-parser';
 
 /**
- * Hybrid image analysis: Combines Vision API OCR with Gemini AI
+ * Hybrid image analysis: Combines Vision API OCR with an LLM (Gemini or Claude)
  *
  * Flow:
  * 1. Vision API extracts comprehensive OCR text (catches everything)
- * 2. Gemini analyzes image visually AND uses OCR text as supplementary context
+ * 2. LLM analyzes image visually AND uses OCR text as supplementary context
  * 3. Returns weighted artists with intelligent filtering
  *
  * Benefits:
  * - Vision API: Comprehensive text extraction (won't miss small artist names)
- * - Gemini: Intelligent filtering + visual prominence ranking
+ * - LLM: Intelligent filtering + visual prominence ranking
  * - Best of both worlds: high coverage + smart filtering
  */
 
 /**
- * Enhanced Gemini prompt that accepts OCR text context
+ * Enhanced LLM prompt that accepts OCR text context
  */
 function buildHybridPrompt(ocrText: string): string {
   return `You are an expert at analyzing music festival posters and extracting performing artists.
@@ -119,52 +118,28 @@ Be precise with artist spellings. No additional text, only the JSON object.`;
 }
 
 /**
- * Analyzes image using Gemini with OCR text context
+ * Analyzes the image with the configured LLM (LLM_PROVIDER), using OCR text as context
  */
-async function analyzeWithGeminiAndOCR(
+async function analyzeWithLlmAndOCR(
   imageBuffer: Buffer,
   ocrText: string,
-  mimeType: string = 'image/jpeg'
+  mimeType: string
 ): Promise<{ artists: Artist[]; eventName?: string }> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const provider = getLlmProvider();
+  console.log(`[Hybrid/LLM] Analyzing poster with OCR context (${provider})...`);
 
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY environment variable is not set');
-  }
+  const responseText = await generateText(provider, {
+    prompt: buildHybridPrompt(ocrText),
+    image: { data: imageBuffer, mimeType },
+  });
 
-  // Initialize Gemini client
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
+  console.log('[Hybrid/LLM] Raw response:', responseText);
 
-  console.log('[Hybrid/Gemini] Analyzing poster with OCR context...');
+  const parsed = parseLineupResponse(responseText);
 
-  // Convert buffer to base64 for Gemini
-  const imageBase64 = imageBuffer.toString('base64');
-
-  // Prepare image part for Gemini
-  const imagePart = {
-    inlineData: {
-      data: imageBase64,
-      mimeType: mimeType,
-    },
-  };
-
-  // Build enhanced prompt with OCR context
-  const enhancedPrompt = buildHybridPrompt(ocrText);
-
-  // Send prompt + image to Gemini
-  const result = await model.generateContent([enhancedPrompt, imagePart]);
-  const response = await result.response;
-  const responseText = response.text();
-
-  console.log('[Hybrid/Gemini] Raw response:', responseText);
-
-  // Parse JSON from response
-  const parsed = parseGeminiResponse(responseText);
-
-  console.log(`[Hybrid/Gemini] Extracted ${parsed.artists.length} artists`);
-  console.log('[Hybrid/Gemini] Artists:', parsed.artists);
-  console.log('[Hybrid/Gemini] Event name:', parsed.eventName || '(none)');
+  console.log(`[Hybrid/LLM] Extracted ${parsed.artists.length} artists`);
+  console.log('[Hybrid/LLM] Artists:', parsed.artists);
+  console.log('[Hybrid/LLM] Event name:', parsed.eventName || '(none)');
 
   return parsed;
 }
@@ -174,7 +149,7 @@ async function analyzeWithGeminiAndOCR(
  *
  * @param imageBuffer - Buffer containing the image data
  * @param mimeType - MIME type of the image
- * @param maxRetries - Maximum number of retry attempts for Gemini
+ * @param maxRetries - Maximum number of retry attempts for LLM
  * @returns Object with artists array and raw OCR text
  */
 export async function analyzeImageHybrid(
@@ -186,7 +161,7 @@ export async function analyzeImageHybrid(
   rawText: string;
   eventName?: string;
 }> {
-  console.log('\n=== HYBRID MODE: Vision OCR + Gemini AI ===');
+  console.log('\n=== HYBRID MODE: Vision OCR + LLM ===');
 
   // Step 1: Extract comprehensive OCR text using Vision API
   let ocrText: string;
@@ -199,61 +174,61 @@ export async function analyzeImageHybrid(
   } catch (error) {
     console.error('[Hybrid/Vision] Vision API failed:', error);
     visionFailed = true;
-    ocrText = ''; // Empty OCR text, Gemini will work without it
+    ocrText = ''; // Empty OCR text, LLM will work without it
   }
 
-  // Step 2: Analyze with Gemini using OCR context (with retry logic)
+  // Step 2: Analyze with LLM using OCR context (with retry logic)
   let artists: Artist[] = [];
   let eventName: string | undefined;
-  let geminiFailed = false;
-  let lastGeminiError: Error | null = null;
+  let llmFailed = false;
+  let lastLlmError: Error | null = null;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      console.log(`[Hybrid/Gemini] Step 2: Gemini analysis attempt ${attempt}/${maxRetries}`);
-      const geminiResult = await analyzeWithGeminiAndOCR(imageBuffer, ocrText, mimeType);
-      artists = geminiResult.artists;
-      eventName = geminiResult.eventName;
+      console.log(`[Hybrid/LLM] Step 2: LLM analysis attempt ${attempt}/${maxRetries}`);
+      const llmResult = await analyzeWithLlmAndOCR(imageBuffer, ocrText, mimeType);
+      artists = llmResult.artists;
+      eventName = llmResult.eventName;
 
       // Validate result
       if (!artists || artists.length === 0) {
-        throw new Error('No artists found in Gemini response');
+        throw new Error('No artists found in LLM response');
       }
 
-      console.log('[Hybrid] ✓ Both Vision and Gemini succeeded');
+      console.log('[Hybrid] ✓ Both Vision and LLM succeeded');
       break; // Success!
     } catch (error) {
-      lastGeminiError = error instanceof Error ? error : new Error('Unknown error');
-      console.error(`[Hybrid/Gemini] Attempt ${attempt} failed:`, lastGeminiError.message);
+      lastLlmError = error instanceof Error ? error : new Error('Unknown error');
+      console.error(`[Hybrid/LLM] Attempt ${attempt} failed:`, lastLlmError.message);
 
-      if (isNonRetryableGeminiError(error)) {
-        console.error('[Hybrid/Gemini] Non-retryable error, skipping remaining attempts');
-        geminiFailed = true;
+      if (isNonRetryableLlmError(error)) {
+        console.error('[Hybrid/LLM] Non-retryable error, skipping remaining attempts');
+        llmFailed = true;
         break;
       }
 
       if (attempt < maxRetries) {
         // Exponential backoff: 2^attempt seconds
         const waitTime = Math.pow(2, attempt) * 1000;
-        console.log(`[Hybrid/Gemini] Retrying in ${waitTime}ms...`);
+        console.log(`[Hybrid/LLM] Retrying in ${waitTime}ms...`);
         await new Promise((resolve) => setTimeout(resolve, waitTime));
       } else {
-        geminiFailed = true;
+        llmFailed = true;
       }
     }
   }
 
   // Step 3: Handle partial failures with graceful degradation
-  if (visionFailed && geminiFailed) {
+  if (visionFailed && llmFailed) {
     // Both failed - cannot proceed
     throw new Error(
-      `Hybrid analysis failed: Vision API error and Gemini error after ${maxRetries} attempts`
+      `Hybrid analysis failed: Vision API error and LLM error after ${maxRetries} attempts`
     );
   }
 
-  if (visionFailed && !geminiFailed) {
-    // Vision failed, but Gemini succeeded
-    console.warn('[Hybrid] ⚠️  Vision API failed, using Gemini-only results (no OCR context)');
+  if (visionFailed && !llmFailed) {
+    // Vision failed, but LLM succeeded
+    console.warn('[Hybrid] ⚠️  Vision API failed, using LLM-only results (no OCR context)');
     return {
       artists,
       rawText: artists.map((a) => a.name).join('\n'), // Fallback: use artist names as rawText
@@ -261,9 +236,9 @@ export async function analyzeImageHybrid(
     };
   }
 
-  if (!visionFailed && geminiFailed) {
-    // Vision succeeded, but Gemini failed - fallback to Vision-only
-    console.warn('[Hybrid] ⚠️  Gemini failed, falling back to Vision API only (no ranking)');
+  if (!visionFailed && llmFailed) {
+    // Vision succeeded, but LLM failed - fallback to Vision-only
+    console.warn('[Hybrid] ⚠️  LLM failed, falling back to Vision API only (no ranking)');
 
     // Import parseArtistsFromText on demand to avoid circular dependency
     const { parseArtistsFromText } = await import('./ocr');

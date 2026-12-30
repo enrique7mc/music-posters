@@ -1,9 +1,9 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { Artist } from '@/types';
-import { parseGeminiResponse } from './gemini-parser';
+import { generateText, isNonRetryableLlmError, LLM_LABELS, LlmProvider } from './llm';
+import { parseLineupResponse } from './llm-response-parser';
 
 /**
- * Gemini-based image analysis for festival posters
+ * LLM image analysis for festival posters (Gemini or Claude, no OCR)
  * Uses vision-first approach with few-shot prompting
  */
 
@@ -91,56 +91,31 @@ If no event name is visible, set "eventName" to "".
 Be precise with artist spellings. No additional text, only the JSON object.`;
 
 /**
- * Analyzes a festival poster image using Gemini 3.6 Flash
+ * Analyzes a festival poster image with the given LLM
  * @param imageBuffer - Buffer containing the image data
  * @param mimeType - MIME type of the image (e.g., 'image/jpeg', 'image/png', 'image/webp')
- * @returns Object with artists array and raw Gemini response
+ * @param provider - Which LLM to call
+ * @returns Object with artists array and the raw LLM response
  */
-export async function analyzeImageWithGemini(
+async function analyzeImageWithLlm(
   imageBuffer: Buffer,
-  mimeType: string = 'image/jpeg'
-): Promise<{
-  artists: Artist[];
-  rawText: string;
-  eventName?: string;
-}> {
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY environment variable is not set');
-  }
-
-  // Initialize Gemini client
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.6-flash' });
-
+  mimeType: string,
+  provider: LlmProvider
+): Promise<{ artists: Artist[]; rawText: string; eventName?: string }> {
+  const label = LLM_LABELS[provider];
   try {
-    console.log('[Gemini] Analyzing poster image...');
+    console.log(`[${label}] Analyzing poster image...`);
+    const responseText = await generateText(provider, {
+      prompt: FEW_SHOT_PROMPT,
+      image: { data: imageBuffer, mimeType },
+    });
+    console.log(`[${label}] Raw response:`, responseText);
 
-    // Convert buffer to base64 for Gemini
-    const imageBase64 = imageBuffer.toString('base64');
+    const parsed = parseLineupResponse(responseText);
 
-    // Prepare image part for Gemini
-    const imagePart = {
-      inlineData: {
-        data: imageBase64,
-        mimeType: mimeType,
-      },
-    };
-
-    // Send prompt + image to Gemini
-    const result = await model.generateContent([FEW_SHOT_PROMPT, imagePart]);
-    const response = await result.response;
-    const responseText = response.text();
-
-    console.log('[Gemini] Raw response:', responseText);
-
-    // Parse JSON from response
-    const parsed = parseGeminiResponse(responseText);
-
-    console.log(`[Gemini] Extracted ${parsed.artists.length} artists`);
-    console.log('[Gemini] Artists:', parsed.artists);
-    console.log('[Gemini] Event name:', parsed.eventName || '(none)');
+    console.log(`[${label}] Extracted ${parsed.artists.length} artists`);
+    console.log(`[${label}] Artists:`, parsed.artists);
+    console.log(`[${label}] Event name:`, parsed.eventName || '(none)');
 
     return {
       artists: parsed.artists,
@@ -148,92 +123,31 @@ export async function analyzeImageWithGemini(
       eventName: parsed.eventName,
     };
   } catch (error) {
-    console.error('[Gemini] Error analyzing image:', error);
+    console.error(`[${label}] Error analyzing image:`, error);
     // Keep the SDK error as `cause` so retry logic can read its HTTP status
     throw new Error(
-      `Gemini analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      `${label} analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       { cause: error }
     );
   }
 }
 
 /**
- * HTTP statuses that will fail the same way on retry (bad request, invalid
- * key, billing/credits, permission, unknown model). 429 and 5xx stay retryable.
- */
-const NON_RETRYABLE_STATUSES = new Set([400, 401, 402, 403, 404]);
-
-/**
- * True when a Gemini error carries a non-retryable HTTP status, either on the
- * SDK error itself or on a wrapped `cause`.
- */
-export function isNonRetryableGeminiError(error: unknown): boolean {
-  let current: unknown = error;
-  while (current && typeof current === 'object') {
-    const status = (current as { status?: unknown }).status;
-    if (typeof status === 'number' && NON_RETRYABLE_STATUSES.has(status)) {
-      return true;
-    }
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-/**
- * Validates and cleans artist data from Gemini
- * Ensures all required fields are present and valid
- */
-function validateArtists(artists: any[]): Artist[] {
-  return artists
-    .filter((artist) => {
-      // Must have a name
-      if (!artist.name || typeof artist.name !== 'string') {
-        console.warn('[Gemini] Skipping invalid artist (no name):', artist);
-        return false;
-      }
-
-      // Weight should be 1-10
-      if (artist.weight && (artist.weight < 1 || artist.weight > 10)) {
-        console.warn('[Gemini] Invalid weight for artist:', artist);
-        artist.weight = 5; // Default to mid-tier
-      }
-
-      return true;
-    })
-    .map((artist) => ({
-      name: artist.name.trim(),
-      weight: artist.weight || 5,
-      tier: artist.tier || inferTierFromWeight(artist.weight || 5),
-      reasoning: artist.reasoning || 'No reasoning provided',
-    }));
-}
-
-/**
- * Infers tier category from weight score
- */
-function inferTierFromWeight(
-  weight: number
-): 'headliner' | 'sub-headliner' | 'mid-tier' | 'undercard' {
-  if (weight >= 8) return 'headliner';
-  if (weight >= 6) return 'sub-headliner';
-  if (weight >= 4) return 'mid-tier';
-  return 'undercard';
-}
-
-/**
  * Retry logic with exponential backoff for API failures
  */
-export async function analyzeImageWithGeminiRetry(
+export async function analyzeImageWithLlmRetry(
   imageBuffer: Buffer,
-  mimeType: string = 'image/jpeg',
+  mimeType: string,
+  provider: LlmProvider,
   maxRetries: number = 3
 ): Promise<{ artists: Artist[]; rawText: string; eventName?: string }> {
+  const label = LLM_LABELS[provider];
   let lastError: Error | null = null;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      console.log(`[Gemini] Analysis attempt ${attempt}/${maxRetries}`);
-      const result = await analyzeImageWithGemini(imageBuffer, mimeType);
+      console.log(`[${label}] Analysis attempt ${attempt}/${maxRetries}`);
+      const result = await analyzeImageWithLlm(imageBuffer, mimeType, provider);
 
       // Validate result
       if (!result.artists || result.artists.length === 0) {
@@ -243,21 +157,21 @@ export async function analyzeImageWithGeminiRetry(
       return result;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error('Unknown error');
-      console.error(`[Gemini] Attempt ${attempt} failed:`, lastError.message);
+      console.error(`[${label}] Attempt ${attempt} failed:`, lastError.message);
 
-      if (isNonRetryableGeminiError(error)) {
-        console.error('[Gemini] Non-retryable error, skipping remaining attempts');
+      if (isNonRetryableLlmError(error)) {
+        console.error(`[${label}] Non-retryable error, skipping remaining attempts`);
         break;
       }
 
       if (attempt < maxRetries) {
         // Exponential backoff: 2^attempt seconds
         const waitTime = Math.pow(2, attempt) * 1000;
-        console.log(`[Gemini] Retrying in ${waitTime}ms...`);
+        console.log(`[${label}] Retrying in ${waitTime}ms...`);
         await new Promise((resolve) => setTimeout(resolve, waitTime));
       }
     }
   }
 
-  throw new Error(`Gemini analysis failed after ${maxRetries} attempts: ${lastError?.message}`);
+  throw new Error(`${label} analysis failed after ${maxRetries} attempts: ${lastError?.message}`);
 }

@@ -19,7 +19,7 @@ export interface PlatformUser {
  * User-taste relationship to an artist, derived from the authed user's library.
  * - 'loved': the lineup artist is already in the user's library (fuzzy match).
  * - 'gem':   the user doesn't know them, but they're a likely taste match
- *            (surfaced by Gemini, seeded from the loved set).
+ *            (surfaced by the LLM, seeded from the loved set).
  * Populated by POST /api/personalize. Prefixed to avoid colliding with the
  * existing `reasoning` field (which explains the visual-prominence weight).
  */
@@ -39,7 +39,7 @@ export type ArtistInputSource = 'poster' | 'text';
 
 export interface Artist {
   name: string;
-  weight?: number; // 1-10 prominence score (populated by Gemini, undefined for Vision)
+  weight?: number; // 1-10 prominence score (populated by the LLM, undefined for Vision)
   tier?: 'headliner' | 'sub-headliner' | 'mid-tier' | 'undercard'; // Visual tier
   reasoning?: string; // Why this weight was assigned
   spotifyId?: string;
@@ -49,12 +49,18 @@ export interface Artist {
   affinityLinkedTo?: string[]; // Loved/seed artist names a gem was linked to
 }
 
+/**
+ * Which analysis method read the poster (IMAGE_ANALYSIS_PROVIDER). `gemini` and
+ * `claude` read the image alone; `hybrid` adds Vision OCR to the LLM_PROVIDER model.
+ */
+export type AnalysisProvider = 'vision' | 'gemini' | 'claude' | 'hybrid';
+
 export interface AnalyzeResponse {
-  artists: Artist[]; // Changed from string[] to support Vision (no weights), Gemini (weighted), and Hybrid (weighted with OCR)
+  artists: Artist[]; // Changed from string[] to support Vision (no weights), Gemini/Claude (weighted), and Hybrid (weighted with OCR)
   rawText: string;
-  provider: 'vision' | 'gemini' | 'hybrid'; // Which analysis method was used
+  provider: AnalysisProvider;
   posterThumbnail?: string; // Optional: base64 encoded 300x300 JPEG thumbnail for playlist cover
-  eventName?: string; // Extracted festival/event name from poster (Gemini/Hybrid only)
+  eventName?: string; // Extracted festival/event name from poster (not with Vision alone)
 }
 
 export interface CreatePlaylistResponse {

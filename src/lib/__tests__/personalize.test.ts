@@ -293,7 +293,7 @@ describe('personalizeLineup', () => {
     }
   });
 
-  it('gives up after GEMINI_MAX_ATTEMPTS and keeps loved-only (a gem failure is NOT degraded)', async () => {
+  it('gives up after LLM_MAX_ATTEMPTS and keeps loved-only (a gem failure is NOT degraded)', async () => {
     process.env.GEMINI_API_KEY = 'test-key';
     vi.useFakeTimers();
     try {
@@ -303,7 +303,7 @@ describe('personalizeLineup', () => {
       await vi.runAllTimersAsync();
       const result = await promise;
 
-      expect(generateContent).toHaveBeenCalledTimes(3); // GEMINI_MAX_ATTEMPTS exhausted
+      expect(generateContent).toHaveBeenCalledTimes(3); // LLM_MAX_ATTEMPTS exhausted
       expect(result.gemCount).toBe(0);
       expect(result.lovedCount).toBe(1); // loved annotations still stand
       // A complete library scan is NOT degraded even when the gem pass fails —
@@ -312,6 +312,16 @@ describe('personalizeLineup', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not retry a non-retryable error such as depleted credits', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    generateContent.mockRejectedValue(Object.assign(new Error('no credits'), { status: 402 }));
+
+    const result = await personalizeLineup(lineup, stubPlatform(['Phoenix']), 'token');
+
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(result.lovedCount).toBe(1);
   });
 
   it('bounds a hung Gemini call with a per-attempt timeout (never waits forever)', async () => {

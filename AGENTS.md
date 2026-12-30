@@ -26,9 +26,10 @@ pre-commit hook formats staged files.
 
 - `src/pages/` — pages + API routes (endpoint list in `ARCHITECTURE.md`)
 - `src/lib/` — `music-platform/` (platform abstraction); `spotify.ts` and
-  `apple-music-auth.ts` (platform APIs + auth); `ocr.ts` / `gemini.ts` /
+  `apple-music-auth.ts` (platform APIs + auth); `llm.ts` (the only
+  file that calls Gemini or Claude, selected by `LLM_PROVIDER`); `ocr.ts` / `llm-image-analyzer.ts` /
   `hybrid-analyzer.ts` (image-analysis providers, selected by
-  `IMAGE_ANALYSIS_PROVIDER` = `vision` | `gemini` | `hybrid`); `dev-mode.ts` (mocks)
+  `IMAGE_ANALYSIS_PROVIDER` = `vision` | `gemini` | `claude` | `hybrid`); `dev-mode.ts` (mocks)
 - `src/components/`, `src/contexts/`, `src/hooks/` — frontend
 - `src/types/index.ts` — shared interfaces
 - `src/proxy.ts` — site login check on every request (Next.js "proxy", formerly

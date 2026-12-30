@@ -335,11 +335,11 @@ export const mockVisionArtists: Artist[] = [
 ];
 
 /**
- * Mock artist data for Gemini API style (with weights and tiers)
+ * Mock artist data for LLM-ranked results (with weights and tiers)
  *
- * Used by /api/analyze when mock analysis is enabled (gemini/hybrid provider)
+ * Used by /api/analyze when mock analysis is enabled (gemini/claude/hybrid provider)
  */
-export const mockGeminiArtists: Artist[] = [
+export const mockRankedArtists: Artist[] = [
   {
     name: 'Tame Impala',
     weight: 10,
@@ -459,7 +459,7 @@ export const mockGeminiArtists: Artist[] = [
 
 /**
  * Dev-only: fabricate a personalize result so the loved/gems header can be
- * eyeballed without a real Apple Music library or Gemini call. Tags a slice of
+ * eyeballed without a real Apple Music library or LLM call. Tags a slice of
  * the lineup as `loved` and the next slice as `gem`, mirroring the field shape
  * the real engine (src/lib/personalize.ts) produces. NOT a real taste signal.
  */

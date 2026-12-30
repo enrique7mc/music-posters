@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { isDevModeAvailable, isLocalhost } from '@/lib/dev-mode';
-import { mockGeminiArtists, mockTracks } from '@/lib/mock-data';
+import { mockRankedArtists, mockTracks } from '@/lib/mock-data';
 
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -20,7 +20,7 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
   switch (page) {
     case 'review-artists':
       return res.status(200).json({
-        artists: mockGeminiArtists,
+        artists: mockRankedArtists,
         analysisProvider: 'hybrid',
         posterThumbnail: null,
       });
@@ -30,7 +30,7 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
       // (Review Tracks needs a restorable Review Artists destination).
       return res.status(200).json({
         tracks: mockTracks,
-        artists: mockGeminiArtists,
+        artists: mockRankedArtists,
         analysisProvider: 'hybrid',
         posterThumbnail: null,
       });

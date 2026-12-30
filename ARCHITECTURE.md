@@ -30,9 +30,9 @@ screen, and user-aware recommendations.
 └──────┬───────────────┬────────────────┬──────────────────┬───────────┘
        │               │                │                  │
 ┌──────▼──────┐ ┌──────▼───────┐ ┌──────▼───────┐ ┌────────▼──────────┐
-│ Spotify     │ │ Image analysis│ │ Gemini 3.6   │ │ Music platform    │
-│ OAuth +     │ │ Vision (OCR)  │ │ Flash         │ │ Spotify Web API   │
-│ Apple Music │ │ Gemini (AI)   │ │ (gem engine)  │ │ Apple Music API   │
+│ Spotify     │ │ Image analysis│ │ LLM: Gemini  │ │ Music platform    │
+│ OAuth +     │ │ Vision (OCR)  │ │ or Claude     │ │ Spotify Web API   │
+│ Apple Music │ │ LLM (AI)      │ │ (gem engine)  │ │ Apple Music API   │
 │ MusicKit JS │ │ Hybrid        │ │               │ │ search/tracks/    │
 │             │ │               │ │               │ │ playlists/library │
 └─────────────┘ └───────────────┘ └───────────────┘ └───────────────────┘
@@ -73,8 +73,8 @@ exposes platform-agnostic helpers (`getAuthenticatedPlatform`,
   Upload poster → POST /api/analyze (formidable, bodyParser off, 10MB cap)
     → branch on IMAGE_ANALYSIS_PROVIDER:
          vision → Google Vision OCR + heuristic filtering (no ranking)
-         gemini → Gemini vision analysis with weight/tier ranking
-         hybrid → Vision OCR text + Gemini analysis (ranking + completeness)
+         gemini | claude → that LLM reads the image, with weight/tier ranking
+         hybrid → Vision OCR text + LLM_PROVIDER analysis (ranking + completeness)
     → Artist[] (name, optional weight/tier/reasoning) + rawText + provider
 
   Enter artists → browser-only newline parsing and validation
@@ -82,8 +82,9 @@ exposes platform-agnostic helpers (`getAuthenticatedPlatform`,
 ```
 
 Provider configuration is documented in [SETUP.md](SETUP.md); implementation
-details live in `src/lib/ocr.ts`, `src/lib/gemini.ts`, and
-`src/lib/hybrid-analyzer.ts`. Manual entry is parsed by
+details live in `src/lib/ocr.ts`, `src/lib/llm-image-analyzer.ts`, and
+`src/lib/hybrid-analyzer.ts`. Every LLM call goes through `src/lib/llm.ts`, which
+holds the Gemini and Claude clients. Manual entry is parsed by
 `src/lib/artist-text.ts`; it reuses the existing review and track-search flow
 and adds no API endpoint. How the lineup entered the flow is recorded in the
 playlist draft (below).
@@ -145,7 +146,7 @@ survives page remounts, browser Back/Forward, and refreshes in the same tab.
 review-artists mounts → POST /api/personalize (once, Apple Music only)
   → scan the user's library (getLibraryArtists, paginated/capped/partial-success)
   → match lineup ∩ library (similarity ≥ 0.85) → tag LOVED
-  → seed Gemini with the loved set → rank unknown lineup → sanitize → tag GEM
+  → seed the LLM with the loved set → rank unknown lineup → sanitize → tag GEM
   → return annotated Artist[] + lovedCount + gemCount + degraded
 Client merges affinity fields by name (preserving edits) and shows the
 "Personalized for you" header. Continue is blocked while this is in flight.
@@ -218,7 +219,8 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 ### External services
 
 - **Google Cloud Vision API** — OCR text extraction (`vision`, `hybrid`)
-- **Google Gemini 3.6 Flash** — image ranking (`gemini`, `hybrid`) and the gem engine
+- **Google Gemini 3.6 Flash or Anthropic Claude Opus 5.6** — image ranking and the gem
+  engine; `LLM_PROVIDER` selects one
 - **Spotify Web API** — auth, search, playlists (currently broken; see above)
 - **Apple Music API** — catalog search, top songs, library scan, playlists
 - **Setlist.fm API** — recent setlists for "Prefer tour setlists" (optional)
@@ -244,7 +246,7 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ### Features
 
-- `POST /api/analyze` — image → ranked `Artist[]` (`vision` | `gemini` | `hybrid`)
+- `POST /api/analyze` — image → ranked `Artist[]` (`vision` | `gemini` | `claude` | `hybrid`)
 - `POST /api/personalize` — lineup → affinity-tagged `Artist[]` (Apple Music)
 - `POST /api/search-tracks` — `Artist[]` → `Track[]` (affinity-driven selection)
 - `POST /api/create-playlist` — track IDs/URIs → playlist (Spotify or Apple Music)
@@ -258,20 +260,22 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Environment Variables
 
-| Variable                                      | Description                          | Used by                  |
-| --------------------------------------------- | ------------------------------------ | ------------------------ |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Spotify app credentials              | Spotify auth             |
-| `SPOTIFY_REDIRECT_URI`                        | OAuth callback (use `127.0.0.1`)     | Spotify auth             |
-| `APPLE_MUSIC_TEAM_ID`                         | Apple Developer Team ID              | Apple Music              |
-| `APPLE_MUSIC_KEY_ID`                          | MusicKit private key ID              | Apple Music              |
-| `APPLE_MUSIC_PRIVATE_KEY`                     | PEM private key (`\n`-escaped)       | Apple Music              |
-| `DRAFT_OWNER_SECRET`                          | playlist-draft HMAC secret           | Apple Music drafts       |
-| `IMAGE_ANALYSIS_PROVIDER`                     | `vision` \| `gemini` \| `hybrid`     | image analysis           |
-| `GOOGLE_APPLICATION_CREDENTIALS`              | path to Vision service-account JSON  | `vision`, `hybrid`       |
-| `GEMINI_API_KEY`                              | Google AI Studio key                 | `gemini`, `hybrid`, gems |
-| `NEXTAUTH_URL` / `NEXTAUTH_SECRET`            | app base URL / session secret        | app                      |
-| `SETLISTFM_API_KEY`                           | Setlist.fm key (non-commercial)      | tour setlists (optional) |
-| `DEV_MODE`                                    | enable the dev panel (never in prod) | dev only                 |
+| Variable                                      | Description                                  | Used by                  |
+| --------------------------------------------- | -------------------------------------------- | ------------------------ |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Spotify app credentials                      | Spotify auth             |
+| `SPOTIFY_REDIRECT_URI`                        | OAuth callback (use `127.0.0.1`)             | Spotify auth             |
+| `APPLE_MUSIC_TEAM_ID`                         | Apple Developer Team ID                      | Apple Music              |
+| `APPLE_MUSIC_KEY_ID`                          | MusicKit private key ID                      | Apple Music              |
+| `APPLE_MUSIC_PRIVATE_KEY`                     | PEM private key (`\n`-escaped)               | Apple Music              |
+| `DRAFT_OWNER_SECRET`                          | playlist-draft HMAC secret                   | Apple Music drafts       |
+| `IMAGE_ANALYSIS_PROVIDER`                     | `vision` \| `gemini` \| `claude` \| `hybrid` | image analysis           |
+| `LLM_PROVIDER`                                | `gemini` (default) \| `claude`               | `hybrid`, gems           |
+| `GOOGLE_APPLICATION_CREDENTIALS`              | path to Vision service-account JSON          | `vision`, `hybrid`       |
+| `GEMINI_API_KEY`                              | Google AI Studio key                         | when Gemini is selected  |
+| `ANTHROPIC_API_KEY`                           | Claude API key                               | when Claude is selected  |
+| `NEXTAUTH_URL` / `NEXTAUTH_SECRET`            | app base URL / session secret                | app                      |
+| `SETLISTFM_API_KEY`                           | Setlist.fm key (non-commercial)              | tour setlists (optional) |
+| `DEV_MODE`                                    | enable the dev panel (never in prod)         | dev only                 |
 
 Full setup walkthrough: [SETUP.md](SETUP.md).
 
@@ -299,7 +303,8 @@ src/
 │   └── success.tsx
 ├── lib/
 │   ├── auth.ts, apple-music-auth.ts        # cookies + Apple developer token
-│   ├── ocr.ts, gemini.ts, gemini-parser.ts, hybrid-analyzer.ts  # image analysis
+│   ├── llm.ts                              # Gemini + Claude clients, LLM_PROVIDER
+│   ├── ocr.ts, llm-image-analyzer.ts, llm-response-parser.ts, hybrid-analyzer.ts  # image analysis
 │   ├── artist-text.ts                         # browser-safe manual-lineup parser
 │   ├── playlist-draft.ts, track-counts.ts   # session draft + shared count types
 │   ├── personalize.ts, artist-match.ts     # loved + gems engine
@@ -339,7 +344,7 @@ src/
 
 - `POST /api/personalize` **strips client-supplied affinity** — the server is the
   sole authority on loved/gem.
-- Gemini gem output is **untrusted**: names are allowlisted to the submitted
+- LLM gem output is **untrusted**: names are allowlisted to the submitted
   lineup, fields stripped, confidence clamped, results deduped/capped, and the
   reason text is sanitized (control / zero-width / bidi chars) and length-capped
   before reaching the DOM.
@@ -350,7 +355,7 @@ src/
 ### Data privacy
 
 - **No database, no persistence, no analytics.** Uploaded images are deleted after
-  processing. The library scan and Gemini calls happen per-request and nothing is
+  processing. The library scan and LLM calls happen per-request and nothing is
   stored server-side. The only client-side state is the single-tab playlist draft
   (`sessionStorage`, `playlistd:playlist-draft:v1`), which holds lineup/review
   data only — never OAuth tokens (those stay in httpOnly cookies) — and dies with

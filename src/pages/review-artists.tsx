@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { motion } from 'framer-motion';
-import { Artist, ArtistInputSource, PersonalizeResponse, TrackSelectionMode } from '@/types';
+import {
+  AnalysisProvider,
+  Artist,
+  ArtistInputSource,
+  PersonalizeResponse,
+  TrackSelectionMode,
+} from '@/types';
 import { apiClient } from '@/lib/api-client';
 import { AppError, parseApiError } from '@/lib/error-utils';
 import { MAX_ARTISTS_PER_SEARCH } from '@/lib/constants';
@@ -58,9 +64,7 @@ export default function ReviewArtists() {
   const [error, setError] = useState<AppError | null>(null);
 
   // Source metadata restored from the draft.
-  const [analysisProvider, setAnalysisProvider] = useState<'vision' | 'gemini' | 'hybrid'>(
-    'vision'
-  );
+  const [analysisProvider, setAnalysisProvider] = useState<AnalysisProvider>('vision');
   const [posterThumbnail, setPosterThumbnail] = useState<string | null>(null);
   const [inputSource, setInputSource] = useState<ArtistInputSource>('poster');
 

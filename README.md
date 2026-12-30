@@ -41,12 +41,12 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to see the app.
 
 - Upload festival poster images
 - Enter artists manually, one per line, without uploading a poster
-- AI-powered artist extraction with three providers: Google Cloud Vision (OCR),
-  Gemini 3.6 Flash (vision-first), or Hybrid (OCR + Gemini)
-- Artist ranking by visual prominence (Gemini/Hybrid modes), with tier badges
+- AI-powered artist extraction: Google Cloud Vision (OCR), an LLM (Gemini or
+  Claude), or Hybrid (OCR + LLM)
+- Artist ranking by visual prominence (LLM and Hybrid modes), with tier badges
 - Playlist generation on **Spotify or Apple Music** with each artist's top track
 - **User-aware recommendations (Apple Music):** lineup artists already in your
-  library are tagged **loved**, and Gemini surfaces likely-taste-match **gems**
+  library are tagged **loved**, and the LLM surfaces likely-taste-match **gems**
 - A review screen to see your ranked lineup (and loved/gems) before creating
 - Secure OAuth authentication
 - Stateless, serverless architecture
@@ -55,10 +55,10 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to see the app.
 
 1. User authenticates with Spotify or Apple Music
 2. Chooses a festival poster image or enters artists one per line
-3. Poster input is extracted and ranked by Vision OCR, Gemini, or Hybrid; manual
+3. Poster input is extracted and ranked by Vision OCR, an LLM, or Hybrid; manual
    input is validated in the browser and skips image analysis
 4. On Apple Music, `POST /api/personalize` tags the lineup against your library
-   (loved) and asks Gemini for hidden gems seeded from your loved set
+   (loved) and asks the LLM for hidden gems seeded from your loved set
 5. User reviews the ranked lineup on the review screen
 6. The platform API searches for each artist and picks a track (loved → deep
    cuts, gems → popular, everyone else → the default selection mode)
@@ -68,15 +68,15 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000) to see the app.
 
 - **Frontend**: Next.js 16 (React 18 + TypeScript)
 - **Styling**: Tailwind CSS
-- **Image analysis**: Google Cloud Vision API, Gemini 3.6 Flash, or Hybrid
-- **Recommendations**: Gemini 3.6 Flash (hidden-gems engine)
+- **Image analysis**: Google Cloud Vision API, Gemini 3.6 Flash or Claude Opus 5.6, or Hybrid
+- **Recommendations**: Gemini 3.6 Flash or Claude Opus 5.6 (hidden-gems engine)
 - **Music**: Spotify Web API and Apple Music Web API
 - **Deployment**: Vercel (recommended)
 
 ## Documentation
 
 - [Quick Start](QUICKSTART.md) - 5-minute setup
-- [Setup Guide](SETUP.md) - Detailed setup (Spotify, Apple Music, Vision, Gemini)
+- [Setup Guide](SETUP.md) - Detailed setup (Spotify, Apple Music, Vision, Gemini, Claude)
 - [Architecture](ARCHITECTURE.md) - System design and data flow
 - [docs/](docs/README.md) - Deep docs (Diátaxis), including the **user-aware
   recommendations** feature:
@@ -97,7 +97,7 @@ Apple Music platform, artist ranking, and user-aware recommendations.
 
 Shipped since V1:
 
-- Artist ranking/weighting by visual prominence (Gemini and Hybrid providers)
+- Artist ranking/weighting by visual prominence (LLM and Hybrid providers)
 - Apple Music as a second platform
 - A review screen for the lineup before playlist creation
 - User-aware recommendations (loved + hidden gems) on Apple Music

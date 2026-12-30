@@ -4,7 +4,7 @@ chrome: title
 width: wide
 ---
 
-The app turns a festival poster into a playlist. The [Analyze route](#analyze) reads the artist names once. When the server uses Gemini, it also ranks them by how big they are on the poster. The [Track search route](#search) then uses that rank to decide how many songs each artist gets. The app has no database: a draft in the browser carries the artists and songs from page to page. The Analyze route writes the upload to a temporary file on the server and deletes it after it reads the file. The server logs also record the poster text that Vision reads, and the host can keep those logs.
+The app turns a festival poster into a playlist. The [Analyze route](#analyze) reads the artist names once. When the server uses an LLM (Gemini or Claude), it also ranks them by how big they are on the poster. The [Track search route](#search) then uses that rank to decide how many songs each artist gets. The app has no database: a draft in the browser carries the artists and songs from page to page. The Analyze route writes the upload to a temporary file on the server and deletes it after it reads the file. The server logs also record the poster text that Vision reads, and the host can keep those logs.
 
 ## 01 · The path of a poster
 
@@ -16,7 +16,7 @@ nodes:
   listener:  { label: Listener, at: [0, 1], kind: actor, about: "Signs in with Spotify or Apple Music first. Every API route below checks for that sign-in cookie." }
   upload:    { label: Upload page, at: [1, 1], about: "Takes a poster image, from a file or the clipboard, and shows the artists it found. Offers a quick create with default track counts, or a detour to edit the list. A typed lineup skips the Analyze route and goes to Review artists." }
   analyze:   { label: Analyze route, sub: /api/analyze, at: [1, 0], focal: true, about: "Checks the file by its first bytes, then sends it to the poster reader that the server is set to use. Also makes a 300 px thumbnail for the playlist cover. Limited to 5 calls per minute because AI calls cost money." }
-  ai:        { label: Google AI, sub: Vision or Gemini, at: [2, 0], kind: external, about: "The server uses one reader setup per deployment. Cloud Vision reads every word on the poster but does not rank artists. Gemini looks at the image and decides which words are artists and how big each one is. Hybrid uses both. Section 02 compares them." }
+  ai:        { label: AI readers, sub: Vision or an LLM, at: [2, 0], kind: external, about: "The server uses one reader setup per deployment. Cloud Vision reads every word on the poster but does not rank artists. An LLM (Gemini or Claude) looks at the image and decides which words are artists and how big each one is. Hybrid uses both. Section 02 compares them." }
   review:    { label: Review artists, at: [2, 2], kind: optional, about: "Lets the listener remove artists and set track counts per tier or per artist. On Apple Music, it also tags artists from the listener's library and suggests hidden gems. Skipped on the quick-create path." }
   search:    { label: Track search, sub: /api/search-tracks, at: [2, 1], focal: true, about: "Looks up each artist and fetches their songs. Searches go out in small batches with a pause between them, so the music service does not rate-limit the app. Weak name matches are dropped." }
   tracks:    { label: Review tracks, at: [3, 1], about: "Shows the songs found and a preview of the generated cover. The listener names the playlist here." }
@@ -53,7 +53,7 @@ for: path
 
 ## 02 · Three ways to read a poster
 
-The server reads the poster in one of three ways, chosen by `IMAGE_ANALYSIS_PROVIDER`. The code defaults to [Vision](#vision). This machine's `.env` uses [Hybrid](#hybrid), which keeps Vision's full word list and adds Gemini's ranking.
+The server reads the poster in one of three ways, chosen by `IMAGE_ANALYSIS_PROVIDER`. The code defaults to [Vision](#vision). This machine's `.env` uses [Hybrid](#hybrid), which keeps Vision's full word list and adds a ranking from the model in `LLM_PROVIDER` (Gemini or Claude).
 
 ```compare
 id: readers
@@ -70,8 +70,8 @@ items:
     points:
       - Reads every word on the poster
       - Drops dates, links and words like "tickets"
-  - id: gemini
-    label: Gemini
+  - id: llm
+    label: Gemini or Claude
     about: "Looks at the image only."
     values: { finds: the model, ranks: "yes, 1–10", risk: can miss small text }
     points:
@@ -80,12 +80,12 @@ items:
   - id: hybrid
     label: Hybrid
     focal: true
-    about: "Sends the Vision text to Gemini inside the prompt. An artist found only in the text gets a weight of 1 to 3. If one API fails, it returns what the other one found."
+    about: "Sends the Vision text to the LLM inside the prompt. An artist found only in the text gets a weight of 1 to 3. If one API fails, it returns what the other one found."
     on: analyze
     values: { finds: OCR + the model, ranks: "yes, 1–10", risk: two API calls }
     points:
       - Vision finds every word
-      - Gemini filters and ranks them
+      - The LLM filters and ranks them
 notes:
   - { on: hybrid, text: "Hybrid exists because Gemini alone missed small names at the bottom of posters." }
 ```
