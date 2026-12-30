@@ -73,6 +73,17 @@ describe('/api/analyze', () => {
     });
   });
 
+  it('reports vision when the configured provider is unknown', async () => {
+    process.env.IMAGE_ANALYSIS_PROVIDER = 'claude ';
+    mocks.analyzeImage.mockResolvedValueOnce({ artists: [{ name: 'Artist One' }], rawText: '' });
+    const { req, res } = createMocks({ method: 'POST' });
+
+    await handler(req as any, res as any);
+
+    expect(mocks.analyzeWithLlm).not.toHaveBeenCalled();
+    expect(res._getJSONData().provider).toBe('vision');
+  });
+
   it('deletes the temporary upload when image analysis fails', async () => {
     mocks.analyzeImage.mockRejectedValueOnce(new Error('provider unavailable'));
     const { req, res } = createMocks({ method: 'POST' });

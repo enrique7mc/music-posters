@@ -5,6 +5,7 @@ import { analyzeImage } from '@/lib/ocr';
 import { analyzeImageWithLlmRetry } from '@/lib/llm-image-analyzer';
 import { analyzeImageHybrid } from '@/lib/hybrid-analyzer';
 import { isAuthenticatedOrDev } from '@/lib/auth';
+import { ANALYSIS_PROVIDER_LABELS } from '@/lib/constants';
 import { isDevModeAvailable, getDevConfig } from '@/lib/dev-mode';
 import { mockVisionArtists, mockRankedArtists } from '@/lib/mock-data';
 import { AnalysisProvider, AnalyzeResponse } from '@/types';
@@ -76,7 +77,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const mockDelayMs = devConfig?.mockDelayMs ?? 0;
 
     // Determine which analysis provider to use
-    const provider = process.env.IMAGE_ANALYSIS_PROVIDER || 'vision';
+    const configured = process.env.IMAGE_ANALYSIS_PROVIDER || 'vision';
+    // An unknown value (a typo) runs Vision, so report Vision to the client too
+    const provider = (
+      Object.hasOwn(ANALYSIS_PROVIDER_LABELS, configured) ? configured : 'vision'
+    ) as AnalysisProvider;
 
     console.log(`[Analyze API] Using provider: ${provider}`);
     if (useMockData) {
@@ -147,7 +152,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const response: AnalyzeResponse = {
       artists: result.artists,
       rawText: result.rawText,
-      provider: provider as AnalysisProvider,
+      provider,
       posterThumbnail, // Optional: base64 thumbnail for playlist cover
       eventName,
     };
